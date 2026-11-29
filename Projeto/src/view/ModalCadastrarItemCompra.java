@@ -40,6 +40,7 @@ public class ModalCadastrarItemCompra extends JDialog {
     private JTextField campoNome;
     private JComboBox<String> comboCategoria;
     private JSpinner spinnerPrecoUnitario;
+    private JCheckBox checkColetado;
 
     private JLabel lblValidacaoNome;
     private JLabel lblValidacaoCategoria;
@@ -282,7 +283,14 @@ public class ModalCadastrarItemCompra extends JDialog {
         painelFormulario.add(gridCategoriaPreco);
         painelFormulario.add(Box.createVerticalStrut(12));
 
-     
+        checkColetado = new JCheckBox("Item já coletado");
+        checkColetado.setAlignmentX(Component.LEFT_ALIGNMENT);
+        checkColetado.setOpaque(false);
+        checkColetado.setFont(new Font("SansSerif", Font.PLAIN, 11));
+        checkColetado.setForeground(COR_TEXTO_MEDIO);
+        painelFormulario.add(checkColetado);
+        painelFormulario.add(Box.createVerticalStrut(12));
+
 
         // ==========================================
         // 3. RODAPÉ DO MODAL (INSTÂNCIA + BOTÕES)

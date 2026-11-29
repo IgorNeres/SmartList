@@ -36,6 +36,7 @@ public class ModalConfigurarMetas extends JDialog {
 
     private JFormattedTextField txtTetoGlobal;
     private JComboBox<String> comboPeriodoVigencia;
+    private JCheckBox chkNotificarCabecalho;
     private JLabel lblSomaCategorizada;
     private JLabel lblTotalMetas;
 
@@ -203,6 +204,14 @@ public class ModalConfigurarMetas extends JDialog {
         cardTetoGlobal.add(Box.createVerticalStrut(10));
         cardTetoGlobal.add(gridCamposTopo);
         cardTetoGlobal.add(Box.createVerticalStrut(10));
+
+        chkNotificarCabecalho = new JCheckBox("Notificar no cabeçalho quando o limite for ultrapassado");
+        chkNotificarCabecalho.setSelected(true);
+        chkNotificarCabecalho.setAlignmentX(Component.LEFT_ALIGNMENT);
+        chkNotificarCabecalho.setOpaque(false);
+        chkNotificarCabecalho.setFont(new Font("SansSerif", Font.PLAIN, 11));
+        chkNotificarCabecalho.setForeground(TEXTO_SECUNDARIO);
+        cardTetoGlobal.add(chkNotificarCabecalho);
 
         painelCorpo.add(cardTetoGlobal);
         painelCorpo.add(Box.createVerticalStrut(16));

@@ -45,6 +45,7 @@ public class PainelListasSalvas {
     private JButton btnAbaTodos;
     private JButton btnAbaModelos;
     private JButton btnAbaArquivados;
+    private JButton btnNovoModelo;
 
     // Componentes do painel lateral de detalhes
     private JLabel lblDetalheNomeArquivo;
@@ -228,6 +229,24 @@ public class PainelListasSalvas {
         acoesDiretorioDireita.setOpaque(false);
 
         FontIcon iconeNovoModelo = FontIcon.of(FontAwesomeSolid.PLUS, 11, Color.WHITE);
+        btnNovoModelo = new JButton("Novo Modelo", iconeNovoModelo);
+        btnNovoModelo.setFont(new Font("SansSerif", Font.BOLD, 11));
+        btnNovoModelo.setBackground(COR_AZUL_PRIMARIO);
+        btnNovoModelo.setForeground(Color.WHITE);
+        btnNovoModelo.setFocusPainted(false);
+        btnNovoModelo.setBorderPainted(false);
+        btnNovoModelo.setContentAreaFilled(false);
+        btnNovoModelo.setOpaque(true);
+        btnNovoModelo.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        btnNovoModelo.setBorder(BorderFactory.createEmptyBorder(7, 13, 7, 13));
+        btnNovoModelo.addActionListener(e -> {
+            String nome = JOptionPane.showInputDialog(janelaPrincipal, "Nome do novo modelo:");
+            if (nome != null && !nome.trim().isEmpty()) {
+                todosRegistros.add(0, new RegistroArquivoLista(
+                        nome.trim().endsWith(".txt") ? nome.trim() : nome.trim() + ".txt",
+                        "Modelo", "29/11/2026", "00:00", 0, 0.00, List.of()));
+            }
+        });
 
         FontIcon iconeImportarArquivo = FontIcon.of(FontAwesomeSolid.FILE_IMPORT, 11, new Color(51, 65, 85));
         JButton btnImportarArquivo = new JButton("Importar", iconeImportarArquivo);
@@ -257,6 +276,7 @@ public class PainelListasSalvas {
         btnAtualizarDiretorio.setBorder(BorderFactory.createCompoundBorder(
                 BorderFactory.createLineBorder(new Color(203, 213, 225)),
                 BorderFactory.createEmptyBorder(6, 10, 6, 10)));
+        acoesDiretorioDireita.add(btnNovoModelo);
         acoesDiretorioDireita.add(btnImportarArquivo);
         acoesDiretorioDireita.add(btnAtualizarDiretorio);
 
@@ -1008,6 +1028,9 @@ public class PainelListasSalvas {
         janelaPrincipal.getContentPane().setLayout(new BorderLayout());
         janelaPrincipal.getContentPane().add(painelBarraSuperior, BorderLayout.NORTH);
         janelaPrincipal.getContentPane().add(painelAreaCentral, BorderLayout.CENTER);
+
+        btnNovoModelo.addActionListener(e ->
+                JOptionPane.showMessageDialog(janelaPrincipal, "Criação de novo modelo: informe os dados da lista atual."));
 
         janelaPrincipal.setVisible(true);
     }

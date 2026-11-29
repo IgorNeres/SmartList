@@ -48,6 +48,10 @@ public class PainelCatalogoItens {
     private JLabel lblDetalheVariacaoVsMedia;
     private JLabel lblDetalhePrecoMedio;
     private JLabel lblDetalheQtdRegistros;
+    private JLabel lblDetalheMenorPreco;
+    private JLabel lblDetalheMenorLocal;
+    private JLabel lblDetalheFrequencia;
+    private JLabel lblDetalheQtdPadrao;
     private DefaultTableModel modeloHistoricoItem;
 
     private static class RegistroCompra {
@@ -254,6 +258,23 @@ public class PainelCatalogoItens {
         comboFiltroCategoria.setBorder(null);
         boxFiltroCategoria.add(comboFiltroCategoria);
 
+        JPanel boxFiltroFrequencia = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 2));
+        boxFiltroFrequencia.setBackground(COR_FUNDO_PAGINA);
+        boxFiltroFrequencia.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(COR_BORDA),
+                BorderFactory.createEmptyBorder(1, 6, 1, 6)));
+        JLabel lblIconeFiltroFrequencia = new JLabel(FontIcon.of(FontAwesomeSolid.CALENDAR_ALT, 11, COR_TEXTO_MEDIO));
+        boxFiltroFrequencia.add(lblIconeFiltroFrequencia);
+
+        JComboBox<String> comboFiltroFrequencia = new JComboBox<>(new String[]{
+                "Qualquer Frequência", "Semanal", "Quinzenal", "Mensal"
+        });
+        comboFiltroFrequencia.setFont(new Font("SansSerif", Font.BOLD, 11));
+        comboFiltroFrequencia.setForeground(COR_TEXTO_MEDIO);
+        comboFiltroFrequencia.setBackground(COR_FUNDO_PAGINA);
+        comboFiltroFrequencia.setBorder(null);
+        boxFiltroFrequencia.add(comboFiltroFrequencia);
+
         FontIcon iconeImportarCsv = FontIcon.of(FontAwesomeSolid.UPLOAD, 11, new Color(51, 65, 85));
         JButton btnImportarCsv = new JButton("Importar (.csv)", iconeImportarCsv);
         btnImportarCsv.setFont(new Font("SansSerif", Font.BOLD, 11));
@@ -282,6 +303,7 @@ public class PainelCatalogoItens {
         btnNovoProduto.setBorder(BorderFactory.createEmptyBorder(7, 13, 7, 13));
 
         linhaFiltrosAcoes.add(boxFiltroCategoria);
+        linhaFiltrosAcoes.add(boxFiltroFrequencia);
         linhaFiltrosAcoes.add(btnImportarCsv);
         linhaFiltrosAcoes.add(btnNovoProduto);
 
@@ -740,6 +762,44 @@ public class PainelCatalogoItens {
 
         boxPrecosDetalhe.add(gridDoisPrecos);
 
+        JPanel linhaResumoDetalhe = new JPanel(new GridLayout(1, 2, 10, 0));
+        linhaResumoDetalhe.setOpaque(false);
+        linhaResumoDetalhe.setAlignmentX(Component.LEFT_ALIGNMENT);
+
+        JPanel colMenorPreco = new JPanel();
+        colMenorPreco.setLayout(new BoxLayout(colMenorPreco, BoxLayout.Y_AXIS));
+        colMenorPreco.setOpaque(false);
+        JLabel lblTituloMenor = new JLabel("Menor preço registrado");
+        lblTituloMenor.setFont(new Font("SansSerif", Font.PLAIN, 10));
+        lblTituloMenor.setForeground(COR_TEXTO_SECUNDARIO);
+        lblDetalheMenorPreco = new JLabel("R$ 8,20");
+        lblDetalheMenorPreco.setFont(new Font("SansSerif", Font.BOLD, 12));
+        lblDetalheMenorPreco.setForeground(new Color(6, 95, 70));
+        lblDetalheMenorLocal = new JLabel("(Supermercado Alvorada)");
+        lblDetalheMenorLocal.setFont(new Font("SansSerif", Font.PLAIN, 10));
+        lblDetalheMenorLocal.setForeground(COR_TEXTO_SECUNDARIO);
+        colMenorPreco.add(lblTituloMenor);
+        colMenorPreco.add(lblDetalheMenorPreco);
+        colMenorPreco.add(lblDetalheMenorLocal);
+
+        JPanel colSugestao = new JPanel();
+        colSugestao.setLayout(new BoxLayout(colSugestao, BoxLayout.Y_AXIS));
+        colSugestao.setOpaque(false);
+        lblDetalheFrequencia = new JLabel("Frequência sugerida: Semanal");
+        lblDetalheFrequencia.setFont(new Font("SansSerif", Font.PLAIN, 10));
+        lblDetalheFrequencia.setForeground(COR_TEXTO_SECUNDARIO);
+        lblDetalheQtdPadrao = new JLabel("Qtd padrão: 1,5 kg");
+        lblDetalheQtdPadrao.setFont(new Font("SansSerif", Font.PLAIN, 10));
+        lblDetalheQtdPadrao.setForeground(COR_TEXTO_SECUNDARIO);
+        colSugestao.add(lblDetalheFrequencia);
+        colSugestao.add(Box.createVerticalStrut(4));
+        colSugestao.add(lblDetalheQtdPadrao);
+
+        linhaResumoDetalhe.add(colMenorPreco);
+        linhaResumoDetalhe.add(colSugestao);
+
+        boxPrecosDetalhe.add(linhaResumoDetalhe);
+
         // Mini-tabela: Últimas Compras Registradas
         JPanel cabecalhoHistoricoItem = new JPanel(new BorderLayout());
         cabecalhoHistoricoItem.setOpaque(false);
@@ -847,6 +907,7 @@ public class PainelCatalogoItens {
         cardDetalhesItem.add(lblDetalheMeta);
         cardDetalhesItem.add(Box.createVerticalStrut(12));
         cardDetalhesItem.add(boxPrecosDetalhe);
+        cardDetalhesItem.add(linhaResumoDetalhe);
         cardDetalhesItem.add(Box.createVerticalStrut(12));
         cardDetalhesItem.add(cabecalhoHistoricoItem);
         cardDetalhesItem.add(Box.createVerticalStrut(6));
@@ -938,6 +999,7 @@ public class PainelCatalogoItens {
         });
 
         comboFiltroCategoria.addActionListener(e -> aplicarFiltros.run());
+        comboFiltroFrequencia.addActionListener(e -> aplicarFiltros.run());
 
         btnAdicionarALista.addActionListener(e -> {
             int linha = tabelaProdutos.getSelectedRow();
