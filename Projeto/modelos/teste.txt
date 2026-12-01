@@ -1,0 +1,6 @@
+ORCAMENTO;1800.00
+Alimentos;UNIDADE;Arroz Branco Tipo 1 (Pacote 5kg);2;28.90;false
+Alimentos;UNIDADE;Azeite de Oliva Extra Virgem 500ml;1;42.50;false
+Hortifruti;PESO;Maçã Gala Nacional;1.80;8.90;false
+Hortifruti;PESO;Banana Prata Climatizada;1.20;6.50;false
+Hortifruti;PESO;Tomate Italiano Maduro;0.90;9.20;false
