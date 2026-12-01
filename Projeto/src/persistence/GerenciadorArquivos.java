@@ -6,9 +6,9 @@ import java.io.File;
 import java.io.FileReader;
 import java.io.FileWriter;
 import java.io.IOException;
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 
 import model.ListaCompras;
 import model.ItemCompra;
@@ -35,14 +35,20 @@ public class GerenciadorArquivos {
     public void exportarListaTxt(ListaCompras lista, File arquivo)
             throws IOException {
 
+        List<ItemCompra> itens = lista.listarPorCategoria("Todas");
+        for (ItemCompra item : itens) {
+            if (item.getNome().matches("(?s).*[;\\r\\n].*") || item.getCategoria().matches("(?s).*[;\\r\\n].*")) {
+                throw new IOException("Nomes e categorias no TXT não podem conter ponto e vírgula ou quebra de linha.");
+            }
+        }
+
         try (BufferedWriter escritor = new BufferedWriter(new FileWriter(arquivo))) {
 
-            escritor.write("ORCAMENTO;" +
-                    String.format(Locale.US, "%.2f", lista.getOrcamento()));
+            escritor.write("ORCAMENTO;" + formatarNumero(lista.getOrcamento()));
 
             escritor.newLine();
 
-            for (ItemCompra item : lista.listarPorCategoria("Todas")) {
+            for (ItemCompra item : itens) {
 
                 String linha;
 
@@ -53,7 +59,7 @@ public class GerenciadorArquivos {
                     linha = item.getCategoria() + ";UNIDADE;"
                             + item.getNome() + ";"
                             + unidade.getQuantidade() + ";"
-                            + String.format(Locale.US, "%.2f", item.getPrecoUnitario()) + ";"
+                            + formatarNumero(item.getPrecoUnitario()) + ";"
                             + item.isColetado();
 
                 } else if (item instanceof ItemPorPeso) {
@@ -62,8 +68,8 @@ public class GerenciadorArquivos {
 
                     linha = item.getCategoria() + ";PESO;"
                             + item.getNome() + ";"
-                            + String.format(Locale.US, "%.2f", peso.getPesoKg()) + ";"
-                            + String.format(Locale.US, "%.2f", item.getPrecoUnitario()) + ";"
+                            + formatarNumero(peso.getPesoKg()) + ";"
+                            + formatarNumero(item.getPrecoUnitario()) + ";"
                             + item.isColetado();
 
                 } else {
@@ -74,6 +80,11 @@ public class GerenciadorArquivos {
                 escritor.newLine();
             }
         }
+    }
+
+    private String formatarNumero(double valor) {
+        BigDecimal numero = BigDecimal.valueOf(valor).stripTrailingZeros();
+        return numero.setScale(Math.max(2, numero.scale())).toPlainString();
     }
 
     public ListaCompras importarListaTxt(File arquivo)
@@ -165,9 +176,7 @@ public class GerenciadorArquivos {
     public void salvarModeloPreFabricado(String nomeModelo, ListaCompras lista)
             throws IOException {
 
-        validarNomeModelo(nomeModelo);
-
-        File arquivo = new File(PASTA_MODELOS, nomeModelo + ".txt");
+        File arquivo = obterArquivoModelo(nomeModelo);
 
         ListaCompras copia;
 
@@ -219,15 +228,18 @@ public class GerenciadorArquivos {
     public ListaCompras carregarModeloPreFabricado(String nomeModelo)
             throws FormatoArquivoException {
 
-        validarNomeModelo(nomeModelo);
-
-        File arquivo = new File(PASTA_MODELOS, nomeModelo + ".txt");
+        File arquivo = obterArquivoModelo(nomeModelo);
 
         if (!arquivo.exists()) {
             throw new FormatoArquivoException("Modelo não encontrado.");
         }
 
         return importarListaTxt(arquivo);
+    }
+
+    public File obterArquivoModelo(String nomeModelo) {
+        validarNomeModelo(nomeModelo);
+        return new File(PASTA_MODELOS, nomeModelo + ".txt");
     }
 
     public List<String> listarModelosDisponiveis() {

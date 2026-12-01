@@ -22,6 +22,9 @@ import java.util.Locale;
 import org.kordamp.ikonli.fontawesome5.FontAwesomeSolid;
 import org.kordamp.ikonli.swing.FontIcon;
 import com.formdev.flatlaf.FlatLightLaf;
+import exception.ItemDuplicadoException;
+import exception.ValorInvalidoException;
+import model.ItemCompra;
 
 public class PainelCatalogoItens {
 
@@ -33,8 +36,27 @@ public class PainelCatalogoItens {
     private static final Color COR_TEXTO_SECUNDARIO = new Color(100, 116, 139);
     private static final Color COR_BORDA = new Color(226, 232, 240);
 
-    private final List<ProdutoCatalogo> todosProdutos = new ArrayList<>();
+    private static final List<ProdutoCatalogo> todosProdutos = new ArrayList<>();
+    private static int proximoCodigo = 1029;
+    private static final List<String> categoriasDisponiveis = new ArrayList<>(
+            List.of("Hortifrúti", "Alimentos", "Açougue", "Limpeza", "Bebidas", "Padaria & Frios", "Higiene", "Outros"));
+
+    static {
+        carregarDadosIniciais();
+    }
+
+    public static List<String> getCategoriasDisponiveis() {
+        return new ArrayList<>(categoriasDisponiveis);
+    }
+
+    public static void adicionarCategoria(String categoria) {
+        if (!categoriasDisponiveis.contains(categoria)) {
+            categoriasDisponiveis.add(categoria);
+        }
+    }
+
     private final List<ProdutoCatalogo> produtosFiltrados = new ArrayList<>();
+    private Runnable aplicarFiltros;
 
     private DefaultTableModel modeloTabelaProdutos;
     private JTable tabelaProdutos;
@@ -113,12 +135,10 @@ public class PainelCatalogoItens {
     }
 
     public void exibirJanela() {
-        carregarDadosIniciais();
-
         JFrame janelaPrincipal = new JFrame("Lista de Compras Inteligente — Catálogo de Itens");
         janelaPrincipal.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
-        janelaPrincipal.setSize(1180, 840);
-        janelaPrincipal.setLocationRelativeTo(null);
+        janelaPrincipal.setExtendedState(JFrame.MAXIMIZED_BOTH);
+        janelaPrincipal.setMinimumSize(new Dimension(1000, 700));
 
         // ==========================================
         // BARRA SUPERIOR: LOGO + AÇÕES DE ARQUIVO
@@ -151,8 +171,9 @@ public class PainelCatalogoItens {
         btnImportarLista.setBorder(BorderFactory.createCompoundBorder(
                 BorderFactory.createLineBorder(new Color(203, 213, 225)),
                 BorderFactory.createEmptyBorder(6, 12, 6, 12)));
-        btnImportarLista.addActionListener(e ->
-                JOptionPane.showMessageDialog(janelaPrincipal, "Ação executada: Importar Lista (.txt)"));
+        btnImportarLista.addActionListener(e -> {
+            if (PainelPrincipal.importarLista(janelaPrincipal)) abrirLista(janelaPrincipal);
+        });
         painelBarraSuperior.add(btnImportarLista);
 
         painelBarraSuperior.add(Box.createRigidArea(new Dimension(12, 20)));
@@ -170,8 +191,7 @@ public class PainelCatalogoItens {
         btnExportarLista.setBorder(BorderFactory.createCompoundBorder(
                 BorderFactory.createLineBorder(new Color(203, 213, 225)),
                 BorderFactory.createEmptyBorder(6, 12, 6, 12)));
-        btnExportarLista.addActionListener(e ->
-                JOptionPane.showMessageDialog(janelaPrincipal, "Ação executada: Exportar Lista (.txt)"));
+        btnExportarLista.addActionListener(e -> PainelPrincipal.exportarLista(janelaPrincipal));
         painelBarraSuperior.add(btnExportarLista);
 
         painelBarraSuperior.add(Box.createRigidArea(new Dimension(12, 20)));
@@ -189,8 +209,7 @@ public class PainelCatalogoItens {
         btnSalvarModelo.setBorder(BorderFactory.createCompoundBorder(
                 BorderFactory.createLineBorder(new Color(203, 213, 225)),
                 BorderFactory.createEmptyBorder(6, 12, 6, 12)));
-        btnSalvarModelo.addActionListener(e ->
-                JOptionPane.showMessageDialog(janelaPrincipal, "Ação executada: Salvar como Modelo"));
+        btnSalvarModelo.addActionListener(e -> PainelPrincipal.salvarModelo(janelaPrincipal));
         painelBarraSuperior.add(btnSalvarModelo);
 
         // ==========================================
@@ -275,20 +294,29 @@ public class PainelCatalogoItens {
         comboFiltroFrequencia.setBorder(null);
         boxFiltroFrequencia.add(comboFiltroFrequencia);
 
-        FontIcon iconeImportarCsv = FontIcon.of(FontAwesomeSolid.UPLOAD, 11, new Color(51, 65, 85));
-        JButton btnImportarCsv = new JButton("Importar (.csv)", iconeImportarCsv);
-        btnImportarCsv.setFont(new Font("SansSerif", Font.BOLD, 11));
-        btnImportarCsv.setBackground(Color.WHITE);
-        btnImportarCsv.setForeground(new Color(51, 65, 85));
-        btnImportarCsv.setFocusPainted(false);
-        btnImportarCsv.setContentAreaFilled(false);
-        btnImportarCsv.setOpaque(true);
-        btnImportarCsv.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-        btnImportarCsv.setBorder(BorderFactory.createCompoundBorder(
+        FontIcon iconeNovaCategoria = FontIcon.of(FontAwesomeSolid.PLUS, 11, new Color(51, 65, 85));
+        JButton btnNovaCategoria = new JButton("Nova Categoria", iconeNovaCategoria);
+        btnNovaCategoria.setFont(new Font("SansSerif", Font.BOLD, 11));
+        btnNovaCategoria.setBackground(Color.WHITE);
+        btnNovaCategoria.setForeground(new Color(51, 65, 85));
+        btnNovaCategoria.setFocusPainted(false);
+        btnNovaCategoria.setContentAreaFilled(false);
+        btnNovaCategoria.setOpaque(true);
+        btnNovaCategoria.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        btnNovaCategoria.setBorder(BorderFactory.createCompoundBorder(
                 BorderFactory.createLineBorder(new Color(203, 213, 225)),
                 BorderFactory.createEmptyBorder(6, 12, 6, 12)));
-        btnImportarCsv.addActionListener(e ->
-                JOptionPane.showMessageDialog(janelaPrincipal, "Importando catálogo via arquivo CSV..."));
+        btnNovaCategoria.addActionListener(e -> {
+            String novaCategoria = JOptionPane.showInputDialog(janelaPrincipal,
+                "Nome da nova categoria:", "Nova Categoria", JOptionPane.PLAIN_MESSAGE);
+            if (novaCategoria != null && !novaCategoria.trim().isEmpty()) {
+                String catTrim = novaCategoria.trim();
+                comboFiltroCategoria.addItem(catTrim);
+                comboFiltroCategoria.setSelectedItem(catTrim);
+                PainelCatalogoItens.adicionarCategoria(catTrim);
+                PainelPrincipal.mostrarErro(janelaPrincipal, "Categoria \"" + catTrim + "\" adicionada!");
+            }
+        });
 
         FontIcon iconeNovoProduto = FontIcon.of(FontAwesomeSolid.PLUS, 11, Color.WHITE);
         JButton btnNovoProduto = new JButton("Novo Produto", iconeNovoProduto);
@@ -297,14 +325,45 @@ public class PainelCatalogoItens {
         btnNovoProduto.setForeground(Color.WHITE);
         btnNovoProduto.setFocusPainted(false);
         btnNovoProduto.setBorderPainted(false);
-        btnNovoProduto.setContentAreaFilled(false);
+        btnNovoProduto.setContentAreaFilled(true);
         btnNovoProduto.setOpaque(true);
         btnNovoProduto.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
         btnNovoProduto.setBorder(BorderFactory.createEmptyBorder(7, 13, 7, 13));
+        btnNovoProduto.addActionListener(e -> {
+            ModalCadastrarProdutoCatalogo.DadosProdutoCatalogo dados =
+                ModalCadastrarProdutoCatalogo.exibir(janelaPrincipal);
+            if (dados != null) {
+                // Adicionar produto à lista interna (todosProdutos) para poder ser selecionado
+                String codigo = String.format("PRD%04d", PainelCatalogoItens.proximoCodigo++);
+                List<RegistroCompra> hist = List.of(
+                        new RegistroCompra("Hoje", "Cadastro Manual", dados.precoMedio));
+                ProdutoCatalogo novoProduto = new ProdutoCatalogo(
+                        codigo,
+                        dados.nome,
+                        dados.marca.isEmpty() ? "Marca Padrão" : dados.marca,
+                        dados.categoria,
+                        dados.unidade,
+                        dados.precoMedio,
+                        dados.precoMedio * 0.95,
+                        -2.5,
+                        "Mensal",
+                        dados.precoMedio * 0.80,
+                        "Cadastro Manual",
+                        "1 " + dados.unidade,
+                        hist);
+                todosProdutos.add(0, novoProduto);
+
+                // Adicionar categoria à lista estática
+                PainelCatalogoItens.adicionarCategoria(dados.categoria);
+
+                // Atualizar filtros (reconstroi tabela e produtosFiltrados)
+                aplicarFiltros.run();
+            }
+        });
 
         linhaFiltrosAcoes.add(boxFiltroCategoria);
         linhaFiltrosAcoes.add(boxFiltroFrequencia);
-        linhaFiltrosAcoes.add(btnImportarCsv);
+        linhaFiltrosAcoes.add(btnNovaCategoria);
         linhaFiltrosAcoes.add(btnNovoProduto);
 
         // Linha 3: Pills de Métricas
@@ -583,85 +642,8 @@ public class PainelCatalogoItens {
         scrollTabela.setBorder(null);
         scrollTabela.getViewport().setBackground(Color.WHITE);
 
-        // Rodapé de Paginação da Tabela
-        JPanel rodapeTabela = new JPanel(new BorderLayout());
-        rodapeTabela.setBackground(Color.WHITE);
-        rodapeTabela.setBorder(BorderFactory.createCompoundBorder(
-                new MatteBorder(1, 0, 0, 0, COR_FUNDO_PAGINA),
-                BorderFactory.createEmptyBorder(10, 16, 10, 16)));
-
-        JPanel painelPaginacao = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 0));
-        painelPaginacao.setOpaque(false);
-
-        JButton btnPaginaAnterior = new JButton("Anterior");
-        btnPaginaAnterior.setFont(new Font("SansSerif", Font.BOLD, 11));
-        btnPaginaAnterior.setBackground(Color.WHITE);
-        btnPaginaAnterior.setForeground(new Color(51, 65, 85));
-        btnPaginaAnterior.setFocusPainted(false);
-        btnPaginaAnterior.setContentAreaFilled(false);
-        btnPaginaAnterior.setOpaque(true);
-        btnPaginaAnterior.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-        btnPaginaAnterior.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createLineBorder(new Color(203, 213, 225)),
-                BorderFactory.createEmptyBorder(6, 12, 6, 12)));
-
-        JButton btnPagina1 = new JButton("1");
-        btnPagina1.setFont(new Font("SansSerif", Font.BOLD, 11));
-        btnPagina1.setBackground(new Color(55, 48, 224));
-        btnPagina1.setForeground(Color.WHITE);
-        btnPagina1.setFocusPainted(false);
-        btnPagina1.setBorderPainted(false);
-        btnPagina1.setContentAreaFilled(false);
-        btnPagina1.setOpaque(true);
-        btnPagina1.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-        btnPagina1.setBorder(BorderFactory.createEmptyBorder(7, 13, 7, 13));
-
-        JButton btnPagina2 = new JButton("2");
-        btnPagina2.setFont(new Font("SansSerif", Font.BOLD, 11));
-        btnPagina2.setBackground(Color.WHITE);
-        btnPagina2.setForeground(new Color(51, 65, 85));
-        btnPagina2.setFocusPainted(false);
-        btnPagina2.setContentAreaFilled(false);
-        btnPagina2.setOpaque(true);
-        btnPagina2.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-        btnPagina2.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createLineBorder(new Color(203, 213, 225)),
-                BorderFactory.createEmptyBorder(6, 12, 6, 12)));
-
-        JButton btnPagina3 = new JButton("3");
-        btnPagina3.setFont(new Font("SansSerif", Font.BOLD, 11));
-        btnPagina3.setBackground(Color.WHITE);
-        btnPagina3.setForeground(new Color(51, 65, 85));
-        btnPagina3.setFocusPainted(false);
-        btnPagina3.setContentAreaFilled(false);
-        btnPagina3.setOpaque(true);
-        btnPagina3.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-        btnPagina3.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createLineBorder(new Color(203, 213, 225)),
-                BorderFactory.createEmptyBorder(6, 12, 6, 12)));
-
-        JButton btnPaginaProxima = new JButton("Próxima");
-        btnPaginaProxima.setFont(new Font("SansSerif", Font.BOLD, 11));
-        btnPaginaProxima.setBackground(Color.WHITE);
-        btnPaginaProxima.setForeground(new Color(51, 65, 85));
-        btnPaginaProxima.setFocusPainted(false);
-        btnPaginaProxima.setContentAreaFilled(false);
-        btnPaginaProxima.setOpaque(true);
-        btnPaginaProxima.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-        btnPaginaProxima.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createLineBorder(new Color(203, 213, 225)),
-                BorderFactory.createEmptyBorder(6, 12, 6, 12)));
-
-        painelPaginacao.add(btnPaginaAnterior);
-        painelPaginacao.add(btnPagina1);
-        painelPaginacao.add(btnPagina2);
-        painelPaginacao.add(btnPagina3);
-        painelPaginacao.add(btnPaginaProxima);
-        rodapeTabela.add(painelPaginacao, BorderLayout.EAST);
-
         cardTabelaCatalogo.add(cabecalhoCardTabela, BorderLayout.NORTH);
         cardTabelaCatalogo.add(scrollTabela, BorderLayout.CENTER);
-        cardTabelaCatalogo.add(rodapeTabela, BorderLayout.SOUTH);
 
         // --- COLUNA DIREITA: DETALHES DO ITEM ---
         JPanel colunaDireita = new JPanel();
@@ -895,7 +877,7 @@ public class PainelCatalogoItens {
         btnAdicionarALista.setForeground(Color.WHITE);
         btnAdicionarALista.setFocusPainted(false);
         btnAdicionarALista.setBorderPainted(false);
-        btnAdicionarALista.setContentAreaFilled(false);
+        btnAdicionarALista.setContentAreaFilled(true);
         btnAdicionarALista.setOpaque(true);
         btnAdicionarALista.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
         btnAdicionarALista.setBorder(BorderFactory.createEmptyBorder(7, 13, 7, 13));
@@ -930,7 +912,7 @@ public class PainelCatalogoItens {
         // INTERATIVIDADE, FILTROS E ATALHOS
         // ==========================================
 
-        Runnable aplicarFiltros = () -> {
+        aplicarFiltros = () -> {
             String termo = campoBusca.getText().trim().toLowerCase();
             String catSel = (String) comboFiltroCategoria.getSelectedItem();
             String freqSel = (String) comboFiltroFrequencia.getSelectedItem();
@@ -965,10 +947,12 @@ public class PainelCatalogoItens {
                 }
             }
 
-            lblContagemExibidos.setText(produtosFiltrados.size() + " de 148 exibidos");
+            lblContagemExibidos.setText(produtosFiltrados.size() + " de " + todosProdutos.size() + " exibidos");
             if (!produtosFiltrados.isEmpty()) {
                 tabelaProdutos.setRowSelectionInterval(0, 0);
                 atualizarPainelDetalhes(produtosFiltrados.get(0));
+            } else {
+                limparPainelDetalhes();
             }
         };
 
@@ -1005,22 +989,18 @@ public class PainelCatalogoItens {
             int linha = tabelaProdutos.getSelectedRow();
             if (linha >= 0 && linha < produtosFiltrados.size()) {
                 ProdutoCatalogo p = produtosFiltrados.get(linha);
-                JOptionPane.showMessageDialog(janelaPrincipal,
-                        "Item adicionado à Lista Atual:\n" + p.nome + " (" + p.qtdPadrao + ")");
-            }
-        });
-
-        btnNovoProduto.addActionListener(e -> {
-            String novoNome = JOptionPane.showInputDialog(janelaPrincipal, "Nome do novo produto para o catálogo:");
-            if (novoNome != null && !novoNome.trim().isEmpty()) {
-                String novoCodigo = "#" + (1021 + todosProdutos.size());
-                List<RegistroCompra> hist = List.of(
-                        new RegistroCompra("Hoje", "Cadastro Manual", 10.00)
-                );
-                todosProdutos.add(0, new ProdutoCatalogo(
-                        novoCodigo, novoNome.trim(), "Marca Padrão", "Alimentos", "un",
-                        10.00, 10.00, 0.0, "Mensal", 10.00, "Cadastro Manual", "1 un", hist));
-                aplicarFiltros.run();
+                try {
+                    double quantidade = Double.parseDouble(p.qtdPadrao.split(" ")[0].replace(',', '.'));
+                    ItemCompra item = PainelPrincipal.criarItem(p.nome, PainelPrincipal.categoriaLista(p.categoria),
+                            p.ultimoPreco, quantidade, "kg".equals(p.unidade));
+                    PainelPrincipal.getListaCompras().adicionarItem(item);
+                    JOptionPane.showMessageDialog(janelaPrincipal,
+                            "Item adicionado à Lista Atual:\n" + p.nome + " (" + p.qtdPadrao + ")");
+                } catch (ValorInvalidoException | ItemDuplicadoException ex) {
+                    PainelPrincipal.mostrarErro(janelaPrincipal, ex.getMessage());
+                } catch (NumberFormatException ex) {
+                    PainelPrincipal.mostrarErro(janelaPrincipal, "A quantidade padrão do produto é inválida.");
+                }
             }
         });
 
@@ -1126,8 +1106,7 @@ public class PainelCatalogoItens {
         btnMenuListaAtual.setBorder(BorderFactory.createCompoundBorder(
                 BorderFactory.createLineBorder(new Color(203, 213, 225)),
                 BorderFactory.createEmptyBorder(6, 12, 6, 12)));
-        btnMenuListaAtual.addActionListener(e ->
-                JOptionPane.showMessageDialog(janelaPrincipal, "Navegar para: Lista Atual"));
+        btnMenuListaAtual.addActionListener(e -> abrirLista(janelaPrincipal));
         GridBagConstraints gbcBtn1 = new GridBagConstraints();
         gbcBtn1.anchor = GridBagConstraints.NORTH;
         gbcBtn1.fill = GridBagConstraints.HORIZONTAL;
@@ -1150,7 +1129,7 @@ public class PainelCatalogoItens {
                 BorderFactory.createLineBorder(new Color(203, 213, 225)),
                 BorderFactory.createEmptyBorder(6, 12, 6, 12)));
         btnMenuOrcamento.addActionListener(e ->
-                JOptionPane.showMessageDialog(janelaPrincipal, "Navegar para: Orçamento & Custos"));
+                PainelPrincipal.navegar(janelaPrincipal, new PainelOrcamento()::exibirJanela));
         GridBagConstraints gbcBtn2 = new GridBagConstraints();
         gbcBtn2.anchor = GridBagConstraints.NORTH;
         gbcBtn2.fill = GridBagConstraints.HORIZONTAL;
@@ -1168,7 +1147,7 @@ public class PainelCatalogoItens {
         btnMenuCatalogo.setForeground(Color.WHITE);
         btnMenuCatalogo.setFocusPainted(false);
         btnMenuCatalogo.setBorderPainted(false);
-        btnMenuCatalogo.setContentAreaFilled(false);
+        btnMenuCatalogo.setContentAreaFilled(true);
         btnMenuCatalogo.setOpaque(true);
         btnMenuCatalogo.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
         btnMenuCatalogo.setBorder(BorderFactory.createEmptyBorder(7, 13, 7, 13));
@@ -1194,7 +1173,7 @@ public class PainelCatalogoItens {
                 BorderFactory.createLineBorder(new Color(203, 213, 225)),
                 BorderFactory.createEmptyBorder(6, 12, 6, 12)));
         btnMenuListasSalvas.addActionListener(e ->
-                JOptionPane.showMessageDialog(janelaPrincipal, "Navegar para: Listas Salvas"));
+                PainelPrincipal.navegar(janelaPrincipal, new PainelListasSalvas()::exibirJanela));
         GridBagConstraints gbcBtn4 = new GridBagConstraints();
         gbcBtn4.anchor = GridBagConstraints.NORTH;
         gbcBtn4.fill = GridBagConstraints.HORIZONTAL;
@@ -1228,6 +1207,18 @@ public class PainelCatalogoItens {
         janelaPrincipal.setVisible(true);
     }
 
+    private void abrirLista(JFrame janelaPrincipal) {
+        PainelPrincipal.navegar(janelaPrincipal, new PainelPrincipal()::exibirJanela);
+    }
+
+    private void limparPainelDetalhes() {
+        JLabel[] detalhes = {lblDetalheNome, lblDetalheBadgeCategoria, lblDetalheMeta, lblDetalheUltimoPreco,
+                lblDetalheVariacaoVsMedia, lblDetalhePrecoMedio, lblDetalheQtdRegistros, lblDetalheMenorPreco,
+                lblDetalheMenorLocal, lblDetalheFrequencia, lblDetalheQtdPadrao};
+        for (JLabel detalhe : detalhes) detalhe.setText("—");
+        modeloHistoricoItem.setRowCount(0);
+    }
+
     private void atualizarPainelDetalhes(ProdutoCatalogo p) {
         NumberFormat nf = NumberFormat.getNumberInstance(LOCALE_BR);
         nf.setMinimumFractionDigits(2);
@@ -1257,7 +1248,7 @@ public class PainelCatalogoItens {
         lblDetalheQtdPadrao.setText("<html>Qtd padrão: <b>" + p.qtdPadrao + "</b></html>");
     }
 
-    private void carregarDadosIniciais() {
+    private static void carregarDadosIniciais() {
         todosProdutos.add(new ProdutoCatalogo(
                 "#1021", "Maçã Gala Nacional", "Hortifrúti Selecionado / Granel", "Hortifrúti", "kg",
                 8.90, 8.50, 4.7, "Semanal", 8.20, "Supermercado Alvorada", "1,5 kg",

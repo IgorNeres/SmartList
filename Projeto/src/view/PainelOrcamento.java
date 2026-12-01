@@ -16,6 +16,7 @@ import java.io.File;
 import java.net.URL;
 import java.text.NumberFormat;
 import java.util.Locale;
+import java.util.Map;
 import org.kordamp.ikonli.swing.FontIcon;
 import org.kordamp.ikonli.fontawesome5.FontAwesomeSolid;
 import com.formdev.flatlaf.FlatLightLaf;
@@ -24,6 +25,35 @@ public class PainelOrcamento {
 
     private double tetoMensalAtual = 1800.00;
     private final double totalGastoAtual = 1485.20;
+
+    // Método estático para calcular gastos por categoria (usado por ModalConfigurarMetas)
+    public static Map<String, Double> calcularGastosPorCategoria(model.ListaCompras lista) {
+        Map<String, Double> gastos = new java.util.HashMap<>();
+        if (lista == null) return gastos;
+
+        try {
+            java.lang.reflect.Field field = model.ListaCompras.class.getDeclaredField("itensPorCategoria");
+            field.setAccessible(true);
+            @SuppressWarnings("unchecked")
+            java.util.Map<String, java.util.ArrayList<model.ItemCompra>> itensPorCategoria =
+                (java.util.Map<String, java.util.ArrayList<model.ItemCompra>>) field.get(lista);
+
+            if (itensPorCategoria != null) {
+                for (java.util.Map.Entry<String, java.util.ArrayList<model.ItemCompra>> entry : itensPorCategoria.entrySet()) {
+                    String categoria = entry.getKey();
+                    double total = 0.0;
+                    for (model.ItemCompra item : entry.getValue()) {
+                        if (item.isColetado()) {
+                            total += item.calcularSubtotal();
+                        }
+                    }
+                    gastos.put(categoria, total);
+                }
+            }
+        } catch (Exception e) {
+        }
+        return gastos;
+    }
 
     public static void main(String[] args) {
         SwingUtilities.invokeLater(() -> {
@@ -44,6 +74,8 @@ public class PainelOrcamento {
         janelaPrincipal.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
         janelaPrincipal.setSize(1120, 820);
         janelaPrincipal.setLocationRelativeTo(null);
+        janelaPrincipal.setExtendedState(JFrame.MAXIMIZED_BOTH);
+        janelaPrincipal.setMinimumSize(new Dimension(1000, 700));
 
         // Conteúdo principal rolável
         JPanel painelConteudoPrincipal = new JPanel();
@@ -925,8 +957,7 @@ public class PainelOrcamento {
         btnMenuListaAtual.setBorder(BorderFactory.createCompoundBorder(
                 BorderFactory.createLineBorder(new Color(203, 213, 225)),
                 BorderFactory.createEmptyBorder(6, 12, 6, 12)));
-        btnMenuListaAtual.addActionListener(e ->
-                JOptionPane.showMessageDialog(janelaPrincipal, "Navegar para: Lista Atual"));
+        btnMenuListaAtual.addActionListener(e -> PainelPrincipal.navegar(janelaPrincipal, new PainelPrincipal()::exibirJanela));
         GridBagConstraints gbcBtnListaAtual = new GridBagConstraints();
         gbcBtnListaAtual.anchor = GridBagConstraints.NORTH;
         gbcBtnListaAtual.fill = GridBagConstraints.HORIZONTAL;
@@ -943,7 +974,7 @@ public class PainelOrcamento {
         btnMenuOrcamento.setForeground(Color.WHITE);
         btnMenuOrcamento.setFocusPainted(false);
         btnMenuOrcamento.setBorderPainted(false);
-        btnMenuOrcamento.setContentAreaFilled(false);
+        btnMenuOrcamento.setContentAreaFilled(true);
         btnMenuOrcamento.setOpaque(true);
         btnMenuOrcamento.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
         btnMenuOrcamento.setBorder(BorderFactory.createEmptyBorder(7, 13, 7, 13));
@@ -967,8 +998,7 @@ public class PainelOrcamento {
         btnMenuCatalogo.setBorder(BorderFactory.createCompoundBorder(
                 BorderFactory.createLineBorder(new Color(203, 213, 225)),
                 BorderFactory.createEmptyBorder(6, 12, 6, 12)));
-        btnMenuCatalogo.addActionListener(e ->
-                JOptionPane.showMessageDialog(janelaPrincipal, "Navegar para: Catálogo de Itens"));
+        btnMenuCatalogo.addActionListener(e -> PainelPrincipal.navegar(janelaPrincipal, new PainelCatalogoItens()::exibirJanela));
         GridBagConstraints gbcBtnCatalogo = new GridBagConstraints();
         gbcBtnCatalogo.anchor = GridBagConstraints.NORTH;
         gbcBtnCatalogo.fill = GridBagConstraints.HORIZONTAL;
@@ -989,8 +1019,7 @@ public class PainelOrcamento {
         btnMenuListasSalvas.setBorder(BorderFactory.createCompoundBorder(
                 BorderFactory.createLineBorder(new Color(203, 213, 225)),
                 BorderFactory.createEmptyBorder(6, 12, 6, 12)));
-        btnMenuListasSalvas.addActionListener(e ->
-                JOptionPane.showMessageDialog(janelaPrincipal, "Navegar para: Listas Salvas"));
+        btnMenuListasSalvas.addActionListener(e -> PainelPrincipal.navegar(janelaPrincipal, new PainelListasSalvas()::exibirJanela));
         GridBagConstraints gbcBtnListasSalvas = new GridBagConstraints();
         gbcBtnListasSalvas.anchor = GridBagConstraints.NORTH;
         gbcBtnListasSalvas.fill = GridBagConstraints.HORIZONTAL;

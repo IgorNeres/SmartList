@@ -189,9 +189,7 @@ public class ModalCadastrarItemCompra extends JDialog {
         linhaLabelCat.add(lblTituloCat, BorderLayout.WEST);
         linhaLabelCat.add(lblTipoCat, BorderLayout.EAST);
 
-        comboCategoria = new JComboBox<>(new String[]{
-                "Hortifrúti", "Alimentos", "Açougue", "Limpeza", "Bebidas", "Padaria & Frios"
-        });
+        comboCategoria = new JComboBox<>(PainelCatalogoItens.getCategoriasDisponiveis().toArray(new String[0]));
         comboCategoria.setAlignmentX(Component.LEFT_ALIGNMENT);
         comboCategoria.setFont(new Font("SansSerif", Font.PLAIN, 12));
         comboCategoria.setForeground(COR_TEXTO_ESCURO);
@@ -327,7 +325,7 @@ public class ModalCadastrarItemCompra extends JDialog {
         btnSalvarItem.setForeground(Color.WHITE);
         btnSalvarItem.setFocusPainted(false);
         btnSalvarItem.setBorderPainted(false);
-        btnSalvarItem.setContentAreaFilled(false);
+        btnSalvarItem.setContentAreaFilled(true);
         btnSalvarItem.setOpaque(true);
         btnSalvarItem.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
         btnSalvarItem.setBorder(BorderFactory.createEmptyBorder(8, 16, 8, 16));

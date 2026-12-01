@@ -15,8 +15,11 @@ import java.text.DecimalFormat;
 import java.text.DecimalFormatSymbols;
 import java.text.NumberFormat;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import exception.ValorInvalidoException;
 import org.kordamp.ikonli.fontawesome5.FontAwesomeSolid;
 import org.kordamp.ikonli.swing.FontIcon;
 
@@ -30,6 +33,14 @@ public class ModalConfigurarMetas extends JDialog {
     private static final Color FUNDO_CARD = new Color(241, 245, 249);
     private static final Color VERDE_OK = new Color(4, 120, 87);
     private static final Color VERMELHO_ALERTA = new Color(220, 38, 38);
+    private static final Map<String, Double> LIMITES_PADRAO = Map.of(
+            "Alimentos & Mercearia", 700.00,
+            "Açougue & Proteínas", 450.00,
+            "Hortifrúti & Frescos", 300.00,
+            "Limpeza & Higiene", 200.00,
+            "Outros & Bebidas", 150.00);
+    private static final Map<String, Double> limitesSalvos = new HashMap<>();
+    private static boolean notificarCabecalho = true;
 
     private final DecimalFormat formatoDecimal;
     private final List<LinhaCategoriaUI> linhasCategorias = new ArrayList<>();
@@ -79,11 +90,24 @@ public class ModalConfigurarMetas extends JDialog {
     }
 
     private void inicializarDadosCategorias() {
-        linhasCategorias.add(new LinhaCategoriaUI("Alimentos & Mercearia", new Color(37, 99, 235), 700.00, 620.00));
-        linhasCategorias.add(new LinhaCategoriaUI("Açougue & Proteínas", new Color(79, 70, 229), 450.00, 380.00));
-        linhasCategorias.add(new LinhaCategoriaUI("Hortifrúti & Frescos", new Color(5, 150, 105), 300.00, 245.20));
-        linhasCategorias.add(new LinhaCategoriaUI("Limpeza & Higiene", new Color(100, 116, 139), 200.00, 160.00));
-        linhasCategorias.add(new LinhaCategoriaUI("Outros & Bebidas", new Color(16, 185, 129), 150.00, 80.00));
+        Map<String, Double> gastos = PainelOrcamento.calcularGastosPorCategoria(PainelPrincipal.getListaCompras());
+        adicionarCategoria("Alimentos & Mercearia", new Color(37, 99, 235), gastos);
+        adicionarCategoria("Açougue & Proteínas", new Color(79, 70, 229), gastos);
+        adicionarCategoria("Hortifrúti & Frescos", new Color(5, 150, 105), gastos);
+        adicionarCategoria("Limpeza & Higiene", new Color(100, 116, 139), gastos);
+        adicionarCategoria("Outros & Bebidas", new Color(16, 185, 129), gastos);
+    }
+
+    private void adicionarCategoria(String nome, Color cor, Map<String, Double> gastos) {
+        linhasCategorias.add(new LinhaCategoriaUI(nome, cor, LIMITES_PADRAO.get(nome), gastos.getOrDefault(nome, 0.0)));
+    }
+
+    static double limiteCategoria(String categoria) {
+        return limitesSalvos.getOrDefault(categoria, LIMITES_PADRAO.getOrDefault(categoria, 0.0));
+    }
+
+    static boolean deveNotificarCabecalho() {
+        return notificarCabecalho;
     }
 
     private void construirInterface() {
@@ -206,7 +230,7 @@ public class ModalConfigurarMetas extends JDialog {
         cardTetoGlobal.add(Box.createVerticalStrut(10));
 
         chkNotificarCabecalho = new JCheckBox("Notificar no cabeçalho quando o limite for ultrapassado");
-        chkNotificarCabecalho.setSelected(true);
+        chkNotificarCabecalho.setSelected(notificarCabecalho);
         chkNotificarCabecalho.setAlignmentX(Component.LEFT_ALIGNMENT);
         chkNotificarCabecalho.setOpaque(false);
         chkNotificarCabecalho.setFont(new Font("SansSerif", Font.PLAIN, 11));
@@ -292,7 +316,7 @@ public class ModalConfigurarMetas extends JDialog {
             lblRsCat.setFont(new Font("SansSerif", Font.PLAIN, 10));
             lblRsCat.setForeground(TEXTO_SECUNDARIO);
 
-            cat.campoLimite = criarCampoMonetario(cat.limitePadrao, 12, true);
+            cat.campoLimite = criarCampoMonetario(limiteCategoria(cat.nome), 12, true);
             cat.campoLimite.setBackground(FUNDO_CARD);
 
             boxInputCat.add(lblRsCat, BorderLayout.WEST);
@@ -424,7 +448,7 @@ public class ModalConfigurarMetas extends JDialog {
         btnSalvar.setForeground(Color.WHITE);
         btnSalvar.setFocusPainted(false);
         btnSalvar.setBorderPainted(false);
-        btnSalvar.setContentAreaFilled(false);
+        btnSalvar.setContentAreaFilled(true);
         btnSalvar.setOpaque(true);
         btnSalvar.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
         btnSalvar.setBorder(BorderFactory.createEmptyBorder(8, 16, 8, 16));
@@ -454,6 +478,7 @@ public class ModalConfigurarMetas extends JDialog {
         formatter.setCommitsOnValidEdit(true);
 
         JFormattedTextField campo = new JFormattedTextField(new DefaultFormatterFactory(formatter));
+        campo.setFocusLostBehavior(JFormattedTextField.PERSIST);
         campo.setValue(valorInicial);
         campo.setText(formatoDecimal.format(valorInicial));
         campo.setHorizontalAlignment(SwingConstants.RIGHT);
@@ -464,8 +489,8 @@ public class ModalConfigurarMetas extends JDialog {
         campo.addFocusListener(new FocusAdapter() {
             @Override
             public void focusLost(FocusEvent e) {
-                double val = lerValorMonetario(campo.getText(), 0.0);
-                campo.setText(formatoDecimal.format(val));
+                double val = lerValorMonetario(campo.getText(), Double.NaN);
+                if (Double.isFinite(val)) campo.setText(formatoDecimal.format(val));
                 recalcularIndicadores();
             }
         });
@@ -502,19 +527,20 @@ public class ModalConfigurarMetas extends JDialog {
             double limiteCat = lerValorMonetario(cat.campoLimite.getText(), cat.limitePadrao);
             somaCategorias += limiteCat;
 
-            int percentual = limiteCat > 0 ? (int) Math.round((cat.consumoRealizado / limiteCat) * 100.0) : 0;
-            Color corStatus = percentual >= 80 ? VERMELHO_ALERTA : VERDE_OK;
+            long percentual = limiteCat > 0 ? Math.round((cat.consumoRealizado / limiteCat) * 100.0) : 0;
+            boolean alerta = cat.consumoRealizado > 0 && cat.consumoRealizado >= limiteCat * 0.8;
+            Color corStatus = alerta ? VERMELHO_ALERTA : VERDE_OK;
 
             cat.lblConsumoPercentual.setText("R$ " + formatoDecimal.format(cat.consumoRealizado) + " (" + percentual + "%)");
             cat.lblConsumoPercentual.setForeground(corStatus);
 
-            cat.barraConsumo.setValue(Math.min(100, percentual));
+            cat.barraConsumo.setValue((int) Math.min(100, percentual));
             cat.barraConsumo.setForeground(corStatus);
         }
 
         lblTotalMetas.setText("R$ " + formatoDecimal.format(somaCategorias));
 
-        int percentualAlocado = tetoGlobal > 0 ? (int) Math.round((somaCategorias / tetoGlobal) * 100.0) : 0;
+        long percentualAlocado = tetoGlobal > 0 ? Math.round((somaCategorias / tetoGlobal) * 100.0) : 0;
         if (percentualAlocado == 100) {
             lblSomaCategorizada.setText("Soma Categorizada: 100% alocada com o teto global");
             lblSomaCategorizada.setForeground(VERDE_OK);
@@ -563,7 +589,26 @@ public class ModalConfigurarMetas extends JDialog {
     }
 
     private void salvarEFechar() {
-        this.tetoGlobalSalvo = lerValorMonetario(txtTetoGlobal.getText(), tetoGlobalSalvo);
+        double teto = lerValorMonetario(txtTetoGlobal.getText(), Double.NaN);
+        Map<String, Double> novosLimites = new HashMap<>();
+        for (LinhaCategoriaUI cat : linhasCategorias) {
+            double limite = lerValorMonetario(cat.campoLimite.getText(), Double.NaN);
+            if (!Double.isFinite(limite) || limite < 0) {
+                JOptionPane.showMessageDialog(this, "Informe um limite válido para " + cat.nome + ".",
+                        "SmartList", JOptionPane.WARNING_MESSAGE);
+                return;
+            }
+            novosLimites.put(cat.nome, limite);
+        }
+        try {
+            PainelPrincipal.getListaCompras().definirOrcamento(teto);
+        } catch (ValorInvalidoException e) {
+            JOptionPane.showMessageDialog(this, e.getMessage(), "SmartList", JOptionPane.WARNING_MESSAGE);
+            return;
+        }
+        this.tetoGlobalSalvo = teto;
+        limitesSalvos.putAll(novosLimites);
+        notificarCabecalho = chkNotificarCabecalho.isSelected();
         this.confirmado = true;
         dispose();
     }
@@ -578,8 +623,7 @@ public class ModalConfigurarMetas extends JDialog {
             return padrao;
         }
         try {
-            String limpo = texto.replace("R$", "").replace(".", "").replace(",", ".").trim();
-            return Double.parseDouble(limpo);
+            return PainelPrincipal.lerValorMonetario(texto.replace("R$", ""));
         } catch (NumberFormatException e) {
             return padrao;
         }

@@ -14,14 +14,25 @@ import java.awt.event.KeyEvent;
 import java.awt.geom.RoundRectangle2D;
 import java.awt.image.BufferedImage;
 import java.io.File;
+import java.io.IOException;
 import java.net.URL;
+import java.nio.file.Files;
 import java.text.NumberFormat;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import org.kordamp.ikonli.fontawesome5.FontAwesomeSolid;
 import org.kordamp.ikonli.swing.FontIcon;
 import com.formdev.flatlaf.FlatLightLaf;
+import exception.FormatoArquivoException;
+import model.ItemCompra;
+import model.ListaCompras;
+import persistence.GerenciadorArquivos;
 
 public class PainelListasSalvas {
 
@@ -33,6 +44,7 @@ public class PainelListasSalvas {
     private static final Color COR_TEXTO_SECUNDARIO = new Color(100, 116, 139);
     private static final Color COR_BORDA = new Color(226, 232, 240);
 
+    private static final Set<File> arquivosTxt = new LinkedHashSet<>();
     private final List<RegistroArquivoLista> todosRegistros = new ArrayList<>();
     private final List<RegistroArquivoLista> registrosFiltrados = new ArrayList<>();
     private String filtroTipoAtivo = "Todos";
@@ -67,6 +79,7 @@ public class PainelListasSalvas {
 
     private static class RegistroArquivoLista {
         String nomeArquivo;
+        final File arquivo;
         final String tipo; // "Modelo" ou "Arquivo TXT"
         final String data;
         final String hora;
@@ -74,9 +87,10 @@ public class PainelListasSalvas {
         final double totalEstimado;
         final List<ItemPreviewArquivo> itensPreview;
 
-        RegistroArquivoLista(String nomeArquivo, String tipo, String data, String hora,
+        RegistroArquivoLista(File arquivo, String tipo, String data, String hora,
                              int totalItens, double totalEstimado, List<ItemPreviewArquivo> itensPreview) {
-            this.nomeArquivo = nomeArquivo;
+            this.arquivo = arquivo;
+            this.nomeArquivo = arquivo.getName();
             this.tipo = tipo;
             this.data = data;
             this.hora = hora;
@@ -98,12 +112,10 @@ public class PainelListasSalvas {
     }
 
     public void exibirJanela() {
-        carregarRegistrosIniciais();
-
         JFrame janelaPrincipal = new JFrame("Lista de Compras Inteligente — Listas Salvas");
         janelaPrincipal.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
-        janelaPrincipal.setSize(1180, 820);
-        janelaPrincipal.setLocationRelativeTo(null);
+        janelaPrincipal.setExtendedState(JFrame.MAXIMIZED_BOTH);
+        janelaPrincipal.setMinimumSize(new Dimension(1000, 700));
 
         // ==========================================
         // BARRA SUPERIOR: LOGO + AÇÕES DE ARQUIVO
@@ -138,8 +150,9 @@ public class PainelListasSalvas {
         btnImportarLista.setBorder(BorderFactory.createCompoundBorder(
                 BorderFactory.createLineBorder(new Color(203, 213, 225)),
                 BorderFactory.createEmptyBorder(6, 12, 6, 12)));
-        btnImportarLista.addActionListener(e ->
-                JOptionPane.showMessageDialog(janelaPrincipal, "Ação executada: Importar Lista (.txt)"));
+        btnImportarLista.addActionListener(e -> {
+            if (PainelPrincipal.importarLista(janelaPrincipal)) abrirLista(janelaPrincipal);
+        });
         painelBarraSuperior.add(btnImportarLista);
 
         painelBarraSuperior.add(Box.createRigidArea(new Dimension(12, 20)));
@@ -157,8 +170,6 @@ public class PainelListasSalvas {
         btnExportarLista.setBorder(BorderFactory.createCompoundBorder(
                 BorderFactory.createLineBorder(new Color(203, 213, 225)),
                 BorderFactory.createEmptyBorder(6, 12, 6, 12)));
-        btnExportarLista.addActionListener(e ->
-                JOptionPane.showMessageDialog(janelaPrincipal, "Ação executada: Exportar Lista (.txt)"));
         painelBarraSuperior.add(btnExportarLista);
 
         painelBarraSuperior.add(Box.createRigidArea(new Dimension(12, 20)));
@@ -176,8 +187,6 @@ public class PainelListasSalvas {
         btnSalvarModelo.setBorder(BorderFactory.createCompoundBorder(
                 BorderFactory.createLineBorder(new Color(203, 213, 225)),
                 BorderFactory.createEmptyBorder(6, 12, 6, 12)));
-        btnSalvarModelo.addActionListener(e ->
-                JOptionPane.showMessageDialog(janelaPrincipal, "Ação executada: Salvar como Modelo"));
         painelBarraSuperior.add(btnSalvarModelo);
 
         // ==========================================
@@ -239,14 +248,6 @@ public class PainelListasSalvas {
         btnNovoModelo.setOpaque(true);
         btnNovoModelo.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
         btnNovoModelo.setBorder(BorderFactory.createEmptyBorder(7, 13, 7, 13));
-        btnNovoModelo.addActionListener(e -> {
-            String nome = JOptionPane.showInputDialog(janelaPrincipal, "Nome do novo modelo:");
-            if (nome != null && !nome.trim().isEmpty()) {
-                todosRegistros.add(0, new RegistroArquivoLista(
-                        nome.trim().endsWith(".txt") ? nome.trim() : nome.trim() + ".txt",
-                        "Modelo", "29/11/2026", "00:00", 0, 0.00, List.of()));
-            }
-        });
 
         FontIcon iconeImportarArquivo = FontIcon.of(FontAwesomeSolid.FILE_IMPORT, 11, new Color(51, 65, 85));
         JButton btnImportarArquivo = new JButton("Importar", iconeImportarArquivo);
@@ -260,8 +261,6 @@ public class PainelListasSalvas {
         btnImportarArquivo.setBorder(BorderFactory.createCompoundBorder(
                 BorderFactory.createLineBorder(new Color(203, 213, 225)),
                 BorderFactory.createEmptyBorder(6, 12, 6, 12)));
-        btnImportarArquivo.addActionListener(e ->
-                JOptionPane.showMessageDialog(janelaPrincipal, "Selecionar arquivo .txt do diretório local..."));
 
         FontIcon iconeAtualizarDiretorio = FontIcon.of(FontAwesomeSolid.SYNC_ALT, 11, new Color(51, 65, 85));
         JButton btnAtualizarDiretorio = new JButton(iconeAtualizarDiretorio);
@@ -300,7 +299,7 @@ public class PainelListasSalvas {
         btnAbaTodos.setForeground(Color.WHITE);
         btnAbaTodos.setFocusPainted(false);
         btnAbaTodos.setBorderPainted(false);
-        btnAbaTodos.setContentAreaFilled(false);
+        btnAbaTodos.setContentAreaFilled(true);
         btnAbaTodos.setOpaque(true);
         btnAbaTodos.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
         btnAbaTodos.setBorder(BorderFactory.createEmptyBorder(7, 13, 7, 13));
@@ -615,7 +614,7 @@ public class PainelListasSalvas {
         btnCarregarNaLista.setForeground(Color.WHITE);
         btnCarregarNaLista.setFocusPainted(false);
         btnCarregarNaLista.setBorderPainted(false);
-        btnCarregarNaLista.setContentAreaFilled(false);
+        btnCarregarNaLista.setContentAreaFilled(true);
         btnCarregarNaLista.setOpaque(true);
         btnCarregarNaLista.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
         btnCarregarNaLista.setBorder(BorderFactory.createEmptyBorder(7, 13, 7, 13));
@@ -730,6 +729,8 @@ public class PainelListasSalvas {
             if (!registrosFiltrados.isEmpty()) {
                 tabelaRegistros.setRowSelectionInterval(0, 0);
                 atualizarPainelDetalhes(registrosFiltrados.get(0));
+            } else {
+                atualizarPainelDetalhes(null);
             }
         };
 
@@ -746,12 +747,14 @@ public class PainelListasSalvas {
             filtroTipoAtivo = "Todos";
             btnAbaTodos.setBackground(new Color(55, 48, 224));
             btnAbaTodos.setForeground(Color.WHITE);
+            btnAbaTodos.setContentAreaFilled(true);
             btnAbaTodos.setBorderPainted(false);
             btnAbaTodos.setBorder(BorderFactory.createEmptyBorder(7, 13, 7, 13));
             btnAbaTodos.setIcon(FontIcon.of(FontAwesomeSolid.FOLDER_OPEN, 11, Color.WHITE));
 
             btnAbaModelos.setBackground(Color.WHITE);
             btnAbaModelos.setForeground(new Color(51, 65, 85));
+            btnAbaModelos.setContentAreaFilled(false);
             btnAbaModelos.setBorderPainted(true);
             btnAbaModelos.setBorder(BorderFactory.createCompoundBorder(
                     BorderFactory.createLineBorder(new Color(203, 213, 225)),
@@ -760,6 +763,7 @@ public class PainelListasSalvas {
 
             btnAbaArquivados.setBackground(Color.WHITE);
             btnAbaArquivados.setForeground(new Color(51, 65, 85));
+            btnAbaArquivados.setContentAreaFilled(false);
             btnAbaArquivados.setBorderPainted(true);
             btnAbaArquivados.setBorder(BorderFactory.createCompoundBorder(
                     BorderFactory.createLineBorder(new Color(203, 213, 225)),
@@ -773,6 +777,7 @@ public class PainelListasSalvas {
             filtroTipoAtivo = "Modelo";
             btnAbaTodos.setBackground(Color.WHITE);
             btnAbaTodos.setForeground(new Color(51, 65, 85));
+            btnAbaTodos.setContentAreaFilled(false);
             btnAbaTodos.setBorderPainted(true);
             btnAbaTodos.setBorder(BorderFactory.createCompoundBorder(
                     BorderFactory.createLineBorder(new Color(203, 213, 225)),
@@ -781,12 +786,14 @@ public class PainelListasSalvas {
 
             btnAbaModelos.setBackground(new Color(55, 48, 224));
             btnAbaModelos.setForeground(Color.WHITE);
+            btnAbaModelos.setContentAreaFilled(true);
             btnAbaModelos.setBorderPainted(false);
             btnAbaModelos.setBorder(BorderFactory.createEmptyBorder(7, 13, 7, 13));
             btnAbaModelos.setIcon(FontIcon.of(FontAwesomeSolid.BOOKMARK, 11, Color.WHITE));
 
             btnAbaArquivados.setBackground(Color.WHITE);
             btnAbaArquivados.setForeground(new Color(51, 65, 85));
+            btnAbaArquivados.setContentAreaFilled(false);
             btnAbaArquivados.setBorderPainted(true);
             btnAbaArquivados.setBorder(BorderFactory.createCompoundBorder(
                     BorderFactory.createLineBorder(new Color(203, 213, 225)),
@@ -800,6 +807,7 @@ public class PainelListasSalvas {
             filtroTipoAtivo = "Arquivo TXT";
             btnAbaTodos.setBackground(Color.WHITE);
             btnAbaTodos.setForeground(new Color(51, 65, 85));
+            btnAbaTodos.setContentAreaFilled(false);
             btnAbaTodos.setBorderPainted(true);
             btnAbaTodos.setBorder(BorderFactory.createCompoundBorder(
                     BorderFactory.createLineBorder(new Color(203, 213, 225)),
@@ -808,6 +816,7 @@ public class PainelListasSalvas {
 
             btnAbaModelos.setBackground(Color.WHITE);
             btnAbaModelos.setForeground(new Color(51, 65, 85));
+            btnAbaModelos.setContentAreaFilled(false);
             btnAbaModelos.setBorderPainted(true);
             btnAbaModelos.setBorder(BorderFactory.createCompoundBorder(
                     BorderFactory.createLineBorder(new Color(203, 213, 225)),
@@ -816,6 +825,7 @@ public class PainelListasSalvas {
 
             btnAbaArquivados.setBackground(new Color(55, 48, 224));
             btnAbaArquivados.setForeground(Color.WHITE);
+            btnAbaArquivados.setContentAreaFilled(true);
             btnAbaArquivados.setBorderPainted(false);
             btnAbaArquivados.setBorder(BorderFactory.createEmptyBorder(7, 13, 7, 13));
             btnAbaArquivados.setIcon(FontIcon.of(FontAwesomeSolid.HISTORY, 11, Color.WHITE));
@@ -840,14 +850,46 @@ public class PainelListasSalvas {
             }
         });
 
-        btnAtualizarDiretorio.addActionListener(e -> atualizarTabelaEAbas.run());
+        Runnable atualizarDiretorio = () -> {
+            carregarRegistrosIniciais();
+            atualizarTabelaEAbas.run();
+        };
+
+        btnAtualizarDiretorio.addActionListener(e -> atualizarDiretorio.run());
+        btnNovoModelo.addActionListener(e -> {
+            if (PainelPrincipal.salvarModelo(janelaPrincipal)) atualizarDiretorio.run();
+        });
+        btnSalvarModelo.addActionListener(e -> btnNovoModelo.doClick(0));
+        btnExportarLista.addActionListener(e -> {
+            if (PainelPrincipal.exportarLista(janelaPrincipal) != null) atualizarDiretorio.run();
+        });
+        btnImportarArquivo.addActionListener(e -> {
+            File arquivo = PainelPrincipal.escolherArquivoTxt(janelaPrincipal, false);
+            if (arquivo != null) {
+                try {
+                    PainelPrincipal.getGerenciadorArquivos().importarListaTxt(arquivo);
+                    registrarArquivo(arquivo);
+                    atualizarDiretorio.run();
+                } catch (FormatoArquivoException ex) {
+                    PainelPrincipal.mostrarErro(janelaPrincipal, ex.getMessage());
+                }
+            }
+        });
 
         btnCarregarNaLista.addActionListener(e -> {
             int linha = tabelaRegistros.getSelectedRow();
             if (linha >= 0 && linha < registrosFiltrados.size()) {
                 RegistroArquivoLista r = registrosFiltrados.get(linha);
-                JOptionPane.showMessageDialog(janelaPrincipal,
-                        "Registro \"" + r.nomeArquivo + "\" (" + r.totalItens + " itens) carregado na Lista Atual!");
+                try {
+                    GerenciadorArquivos gerenciador = PainelPrincipal.getGerenciadorArquivos();
+                    ListaCompras lista = "Modelo".equals(r.tipo)
+                            ? gerenciador.carregarModeloPreFabricado(r.nomeArquivo.substring(0, r.nomeArquivo.length() - 4))
+                            : gerenciador.importarListaTxt(r.arquivo);
+                    PainelPrincipal.carregarLista(lista);
+                    abrirLista(janelaPrincipal);
+                } catch (FormatoArquivoException | IllegalArgumentException ex) {
+                    PainelPrincipal.mostrarErro(janelaPrincipal, ex.getMessage());
+                }
             }
         });
 
@@ -855,10 +897,19 @@ public class PainelListasSalvas {
             int linha = tabelaRegistros.getSelectedRow();
             if (linha >= 0 && linha < registrosFiltrados.size()) {
                 RegistroArquivoLista r = registrosFiltrados.get(linha);
-                String nomeCopia = r.nomeArquivo.replace(".txt", "_copia.txt");
-                todosRegistros.add(0, new RegistroArquivoLista(
-                        nomeCopia, r.tipo, "26/11/2026", "23:15", r.totalItens, r.totalEstimado, r.itensPreview));
-                atualizarTabelaEAbas.run();
+                int extensao = r.nomeArquivo.lastIndexOf('.');
+                String nome = extensao > 0 ? r.nomeArquivo.substring(0, extensao) : r.nomeArquivo;
+                File copia = new File(r.arquivo.getParentFile(), nome + "_copia.txt");
+                for (int sufixo = 2; copia.exists(); sufixo++) {
+                    copia = new File(r.arquivo.getParentFile(), nome + "_copia_" + sufixo + ".txt");
+                }
+                try {
+                    Files.copy(r.arquivo.toPath(), copia.toPath());
+                    if (!"Modelo".equals(r.tipo)) registrarArquivo(copia);
+                    atualizarDiretorio.run();
+                } catch (IOException ex) {
+                    PainelPrincipal.mostrarErro(janelaPrincipal, ex.getMessage());
+                }
             }
         });
 
@@ -870,8 +921,13 @@ public class PainelListasSalvas {
                         "Deseja excluir permanentemente \"" + r.nomeArquivo + "\"?",
                         "Excluir Registro", JOptionPane.YES_NO_OPTION);
                 if (confirm == JOptionPane.YES_OPTION) {
-                    todosRegistros.remove(r);
-                    atualizarTabelaEAbas.run();
+                    try {
+                        Files.delete(r.arquivo.toPath());
+                        arquivosTxt.remove(r.arquivo);
+                        atualizarDiretorio.run();
+                    } catch (IOException ex) {
+                        PainelPrincipal.mostrarErro(janelaPrincipal, ex.getMessage());
+                    }
                 }
             }
         });
@@ -889,7 +945,7 @@ public class PainelListasSalvas {
         });
 
         // Inicializa tabela e painel de detalhes
-        atualizarTabelaEAbas.run();
+        atualizarDiretorio.run();
 
         // ==========================================
         // MENU LATERAL (COM "LISTAS SALVAS" ATIVO)
@@ -930,8 +986,7 @@ public class PainelListasSalvas {
         btnMenuListaAtual.setBorder(BorderFactory.createCompoundBorder(
                 BorderFactory.createLineBorder(new Color(203, 213, 225)),
                 BorderFactory.createEmptyBorder(6, 12, 6, 12)));
-        btnMenuListaAtual.addActionListener(e ->
-                JOptionPane.showMessageDialog(janelaPrincipal, "Navegar para: Lista Atual"));
+        btnMenuListaAtual.addActionListener(e -> abrirLista(janelaPrincipal));
         GridBagConstraints gbcBtn1 = new GridBagConstraints();
         gbcBtn1.anchor = GridBagConstraints.NORTH;
         gbcBtn1.fill = GridBagConstraints.HORIZONTAL;
@@ -954,7 +1009,7 @@ public class PainelListasSalvas {
                 BorderFactory.createLineBorder(new Color(203, 213, 225)),
                 BorderFactory.createEmptyBorder(6, 12, 6, 12)));
         btnMenuOrcamento.addActionListener(e ->
-                JOptionPane.showMessageDialog(janelaPrincipal, "Navegar para: Orçamento & Custos"));
+                PainelPrincipal.navegar(janelaPrincipal, new PainelOrcamento()::exibirJanela));
         GridBagConstraints gbcBtn2 = new GridBagConstraints();
         gbcBtn2.anchor = GridBagConstraints.NORTH;
         gbcBtn2.fill = GridBagConstraints.HORIZONTAL;
@@ -977,7 +1032,7 @@ public class PainelListasSalvas {
                 BorderFactory.createLineBorder(new Color(203, 213, 225)),
                 BorderFactory.createEmptyBorder(6, 12, 6, 12)));
         btnMenuCatalogo.addActionListener(e ->
-                JOptionPane.showMessageDialog(janelaPrincipal, "Navegar para: Catálogo de Itens"));
+                PainelPrincipal.navegar(janelaPrincipal, new PainelCatalogoItens()::exibirJanela));
         GridBagConstraints gbcBtn3 = new GridBagConstraints();
         gbcBtn3.anchor = GridBagConstraints.NORTH;
         gbcBtn3.fill = GridBagConstraints.HORIZONTAL;
@@ -995,7 +1050,7 @@ public class PainelListasSalvas {
         btnMenuListasSalvas.setForeground(Color.WHITE);
         btnMenuListasSalvas.setFocusPainted(false);
         btnMenuListasSalvas.setBorderPainted(false);
-        btnMenuListasSalvas.setContentAreaFilled(false);
+        btnMenuListasSalvas.setContentAreaFilled(true);
         btnMenuListasSalvas.setOpaque(true);
         btnMenuListasSalvas.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
         btnMenuListasSalvas.setBorder(BorderFactory.createEmptyBorder(7, 13, 7, 13));
@@ -1029,16 +1084,33 @@ public class PainelListasSalvas {
         janelaPrincipal.getContentPane().add(painelBarraSuperior, BorderLayout.NORTH);
         janelaPrincipal.getContentPane().add(painelAreaCentral, BorderLayout.CENTER);
 
-        btnNovoModelo.addActionListener(e ->
-                JOptionPane.showMessageDialog(janelaPrincipal, "Criação de novo modelo: informe os dados da lista atual."));
-
         janelaPrincipal.setVisible(true);
+    }
+
+    private void abrirLista(JFrame janelaPrincipal) {
+        PainelPrincipal.navegar(janelaPrincipal, new PainelPrincipal()::exibirJanela);
+    }
+
+    static void registrarArquivo(File arquivo) {
+        arquivosTxt.add(arquivo.toPath().toAbsolutePath().normalize().toFile());
     }
 
     private void atualizarPainelDetalhes(RegistroArquivoLista reg) {
         NumberFormat nf = NumberFormat.getNumberInstance(LOCALE_BR);
         nf.setMinimumFractionDigits(2);
         nf.setMaximumFractionDigits(2);
+
+        if (reg == null) {
+            lblDetalheNomeArquivo.setText("—");
+            lblDetalheTotalEst.setText("—");
+            lblDetalheQtdItens.setText("0 itens registrados");
+            lblDetalheDataHora.setText("—");
+            painelLinhasPreview.removeAll();
+            lblDetalheItensRestantes.setVisible(false);
+            painelLinhasPreview.revalidate();
+            painelLinhasPreview.repaint();
+            return;
+        }
 
         lblDetalheNomeArquivo.setText(reg.nomeArquivo);
         lblDetalheTotalEst.setText("R$ " + nf.format(reg.totalEstimado));
@@ -1079,82 +1151,41 @@ public class PainelListasSalvas {
     }
 
     private void carregarRegistrosIniciais() {
-        todosRegistros.add(new RegistroArquivoLista(
-                "compra_mensal_completa.txt", "Modelo", "14/10/2024", "10:15", 48, 650.00,
-                List.of(
-                        new ItemPreviewArquivo("Arroz Integral Tio João 5kg", 32.90),
-                        new ItemPreviewArquivo("Feijão Preto Camil 1kg (2x)", 17.80),
-                        new ItemPreviewArquivo("Azeite Extra Virgem Borges 500ml", 44.90),
-                        new ItemPreviewArquivo("Filé de Peito Frango Sadia 1kg", 23.50),
-                        new ItemPreviewArquivo("Café Torrado Especial 500g", 21.90),
-                        new ItemPreviewArquivo("Sabão Líquido Ariel 3L", 49.90)
-                )));
+        todosRegistros.clear();
+        GerenciadorArquivos gerenciador = PainelPrincipal.getGerenciadorArquivos();
+        Set<File> modelos = new LinkedHashSet<>();
+        for (String nome : gerenciador.listarModelosDisponiveis()) {
+            try {
+                File arquivo = gerenciador.obterArquivoModelo(nome).toPath().toAbsolutePath().normalize().toFile();
+                modelos.add(arquivo);
+                adicionarRegistro(arquivo, "Modelo");
+            } catch (IllegalArgumentException ignored) {
+                // Arquivos com nomes inválidos não podem ser usados como modelo.
+            }
+        }
 
-        todosRegistros.add(new RegistroArquivoLista(
-                "hortifruti_semanal.txt", "Modelo", "10/10/2024", "08:40", 14, 125.00,
-                List.of(
-                        new ItemPreviewArquivo("Maçã Gala Nacional (1,5kg)", 13.35),
-                        new ItemPreviewArquivo("Banana Prata Climatizada (2kg)", 13.00),
-                        new ItemPreviewArquivo("Tomate Italiano Maduro (1,2kg)", 11.04),
-                        new ItemPreviewArquivo("Alface Crespa Higienizada (2x)", 7.80),
-                        new ItemPreviewArquivo("Batata Inglesa Lavada (2kg)", 11.60),
-                        new ItemPreviewArquivo("Laranja Pêra Rio (3kg)", 14.70)
-                )));
+        for (File arquivo : arquivosTxt) {
+            if (!modelos.contains(arquivo) && arquivo.isFile()) {
+                adicionarRegistro(arquivo, "Arquivo TXT");
+            }
+        }
+        todosRegistros.sort((a, b) -> Long.compare(b.arquivo.lastModified(), a.arquivo.lastModified()));
+    }
 
-        todosRegistros.add(new RegistroArquivoLista(
-                "churrasco_fim_de_semana.txt", "Modelo", "28/09/2024", "17:20", 18, 380.00,
-                List.of(
-                        new ItemPreviewArquivo("Picanha Bovina Resfriada (1,8kg)", 143.82),
-                        new ItemPreviewArquivo("Linguiça Toscana Sadia (1,5kg)", 34.35),
-                        new ItemPreviewArquivo("Coração de Frango Temperado 1kg", 29.90),
-                        new ItemPreviewArquivo("Pão de Alho Tradicional (2x)", 23.80),
-                        new ItemPreviewArquivo("Carvão Vegetal Eucalipto 5kg", 24.90),
-                        new ItemPreviewArquivo("Refrigerante Guaraná 2L (3x)", 26.70)
-                )));
-
-        todosRegistros.add(new RegistroArquivoLista(
-                "limpeza_lavanderia.txt", "Modelo", "15/09/2024", "14:05", 12, 160.00,
-                List.of(
-                        new ItemPreviewArquivo("Sabão Líquido OMO 3L", 44.90),
-                        new ItemPreviewArquivo("Amaciante Concentrado Downy 1,5L", 26.90),
-                        new ItemPreviewArquivo("Desinfetante Veja Lavanda 2L", 16.50),
-                        new ItemPreviewArquivo("Detergente Neutro Ypê (4x)", 11.60),
-                        new ItemPreviewArquivo("Água Sanitária Qboa 2L", 8.90),
-                        new ItemPreviewArquivo("Esponja Multiuso Scotch-Brite (4un)", 9.80)
-                )));
-
-        todosRegistros.add(new RegistroArquivoLista(
-                "lista_compras_outubro_2024.txt", "Arquivo TXT", "14/10/2024", "19:12", 28, 735.40,
-                List.of(
-                        new ItemPreviewArquivo("Arroz Branco Tipo 1 5kg (2x)", 57.80),
-                        new ItemPreviewArquivo("Contra Filé Bovino (2,2kg)", 98.78),
-                        new ItemPreviewArquivo("Leite Integral Piracanjuba (12x)", 65.88),
-                        new ItemPreviewArquivo("Queijo Mussarela Fatiado 500g", 24.90),
-                        new ItemPreviewArquivo("Azeite Extra Virgem Gallo 500ml", 42.50),
-                        new ItemPreviewArquivo("Papel Higiênico Neve 16 rolos", 31.90)
-                )));
-
-        todosRegistros.add(new RegistroArquivoLista(
-                "lista_feira_semana41.txt", "Arquivo TXT", "10/10/2024", "09:30", 12, 98.20,
-                List.of(
-                        new ItemPreviewArquivo("Ovos Brancos Grandes (30 un)", 22.90),
-                        new ItemPreviewArquivo("Mamão Formosa Unidade", 8.50),
-                        new ItemPreviewArquivo("Cebola Roxa Selecionada 1kg", 7.90),
-                        new ItemPreviewArquivo("Cenoura Fresca 1kg", 5.80),
-                        new ItemPreviewArquivo("Cheiro Verde Maço (2x)", 5.00),
-                        new ItemPreviewArquivo("Abacate Manteiga (1,5kg)", 12.60)
-                )));
-
-        todosRegistros.add(new RegistroArquivoLista(
-                "estoque_emergencial_setembro.txt", "Arquivo TXT", "22/09/2024", "16:48", 35, 510.00,
-                List.of(
-                        new ItemPreviewArquivo("Água Mineral sem Gás 5L (4x)", 39.60),
-                        new ItemPreviewArquivo("Atum Sólido Gomes da Costa (4x)", 39.60),
-                        new ItemPreviewArquivo("Macarrão Espaguete Barilla (5x)", 34.50),
-                        new ItemPreviewArquivo("Molho de Tomate Heinz (6x)", 23.40),
-                        new ItemPreviewArquivo("Biscoito Cream Cracker (4x)", 19.60),
-                        new ItemPreviewArquivo("Leite em Pó Integral Ninho 800g", 36.90)
-                )));
+    private void adicionarRegistro(File arquivo, String tipo) {
+        try {
+            ListaCompras lista = PainelPrincipal.getGerenciadorArquivos().importarListaTxt(arquivo);
+            List<ItemCompra> itens = lista.listarPorCategoria("Todas");
+            List<ItemPreviewArquivo> preview = itens.stream().limit(6)
+                    .map(item -> new ItemPreviewArquivo(item.getNome(), item.calcularSubtotal())).toList();
+            var modificadoEm = Instant.ofEpochMilli(arquivo.lastModified()).atZone(ZoneId.systemDefault());
+            todosRegistros.add(new RegistroArquivoLista(arquivo, tipo,
+                    modificadoEm.format(DateTimeFormatter.ofPattern("dd/MM/yyyy")),
+                    modificadoEm.format(DateTimeFormatter.ofPattern("HH:mm")),
+                    itens.size(), lista.calcularTotalPlanejado(), preview));
+        } catch (FormatoArquivoException ignored) {
+            // A tabela lista apenas arquivos que podem ser carregados.
+        }
     }
 
     private ImageIcon carregarLogoPequena(String caminhoRecurso, int largura, int altura) {

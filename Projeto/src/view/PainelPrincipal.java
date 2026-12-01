@@ -1,28 +1,118 @@
 package view;
 
-import javax.imageio.ImageIO;
-import javax.swing.*;
-import javax.swing.border.MatteBorder;
-import javax.swing.event.DocumentEvent;
-import javax.swing.event.DocumentListener;
-import java.awt.*;
+import java.awt.BasicStroke;
+import java.awt.BorderLayout;
+import java.awt.Color;
+import java.awt.Component;
+import java.awt.Cursor;
+import java.awt.Dimension;
+import java.awt.FlowLayout;
+import java.awt.Font;
+import java.awt.GradientPaint;
+import java.awt.Graphics2D;
+import java.awt.GridBagConstraints;
+import java.awt.GridBagLayout;
+import java.awt.GridLayout;
+import java.awt.Insets;
+import java.awt.RenderingHints;
 import java.awt.geom.RoundRectangle2D;
 import java.awt.image.BufferedImage;
 import java.io.File;
+import java.io.IOException;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URI;
 import java.net.URL;
+import java.text.DecimalFormat;
+import java.text.DecimalFormatSymbols;
+import java.text.ParseException;
+import java.text.ParsePosition;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
-import org.kordamp.ikonli.swing.FontIcon;
+import java.util.function.Consumer;
+
+import javax.imageio.ImageIO;
+import javax.swing.AbstractButton;
+import javax.swing.BorderFactory;
+import javax.swing.Box;
+import javax.swing.BoxLayout;
+import javax.swing.ButtonGroup;
+import javax.swing.ImageIcon;
+import javax.swing.JButton;
+import javax.swing.JCheckBox;
+import javax.swing.JComboBox;
+import javax.swing.JComponent;
+import javax.swing.JFileChooser;
+import javax.swing.JFormattedTextField;
+import javax.swing.JFrame;
+import javax.swing.JLabel;
+import javax.swing.JOptionPane;
+import javax.swing.JPanel;
+import javax.swing.JProgressBar;
+import javax.swing.JScrollPane;
+import javax.swing.JSpinner;
+import javax.swing.JTextField;
+import javax.swing.JToggleButton;
+import javax.swing.ScrollPaneConstants;
+import javax.swing.SpinnerNumberModel;
+import javax.swing.SwingConstants;
+import javax.swing.SwingUtilities;
+import javax.swing.SwingWorker;
+import javax.swing.border.MatteBorder;
+import javax.swing.event.DocumentEvent;
+import javax.swing.event.DocumentListener;
+import javax.swing.filechooser.FileNameExtensionFilter;
+
 import org.kordamp.ikonli.fontawesome5.FontAwesomeSolid;
+import org.kordamp.ikonli.swing.FontIcon;
+
 import com.formdev.flatlaf.FlatLightLaf;
 
+import exception.FormatoArquivoException;
+import exception.ItemDuplicadoException;
+import exception.ValorInvalidoException;
+import model.ItemCompra;
+import model.ItemPorPeso;
+import model.ItemUnidade;
+import model.ListaCompras;
+import persistence.GerenciadorArquivos;
+
 public class PainelPrincipal {
+
+    private static final Locale LOCALE_BR = Locale.forLanguageTag("pt-BR");
+    private static final GerenciadorArquivos GERENCIADOR_ARQUIVOS = new GerenciadorArquivos();
+    private static final List<ItemCompra> ITENS_INICIAIS;
+    private static ListaCompras listaCompras;
+
+    static {
+        try {
+            listaCompras = new ListaCompras(1800.00);
+            ITENS_INICIAIS = List.of(
+                    new ItemPorPeso("Maçã Gala Nacional", "Hortifruti", 8.90, 1.8),
+                    new ItemPorPeso("Banana Prata Climatizada", "Hortifruti", 6.50, 1.2),
+                    new ItemPorPeso("Tomate Italiano Maduro", "Hortifruti", 9.20, 0.9),
+                    new ItemUnidade("Arroz Branco Tipo 1 (Pacote 5kg)", "Alimentos", 28.90, 2),
+                    new ItemUnidade("Azeite de Oliva Extra Virgem 500ml", "Alimentos", 42.50, 1));
+            ITENS_INICIAIS.get(0).setColetado(true);
+            ITENS_INICIAIS.get(1).setColetado(true);
+            ITENS_INICIAIS.get(3).setColetado(true);
+            for (ItemCompra item : ITENS_INICIAIS) {
+                listaCompras.adicionarItem(item);
+            }
+        } catch (ValorInvalidoException | ItemDuplicadoException e) {
+            throw new IllegalStateException(e);
+        }
+    }
 
     private final ConcurrentHashMap<String, ImageIcon> cacheImagens = new ConcurrentHashMap<>();
     private String categoriaFiltroAtiva = "Todas";
     private String termoBuscaAtivo = "";
+    private ItemCompra itemEmEdicao;
+    private Runnable atualizarListaEProgresso;
 
     public static void main(String[] args) {
         SwingUtilities.invokeLater(() -> {
@@ -35,15 +125,15 @@ public class PainelPrincipal {
         });
     }
 
-    private void exibirJanela() {
+    void exibirJanela() {
 
         Color corFundoPagina = new Color(241, 245, 249);
         Color corAzulPrimario = new Color(55, 48, 224);
 
         JFrame janelaPrincipal = new JFrame("Lista de Compras Inteligente — Java Swing");
         janelaPrincipal.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
-        janelaPrincipal.setSize(1080, 760);
-        janelaPrincipal.setLocationRelativeTo(null);
+        janelaPrincipal.setExtendedState(JFrame.MAXIMIZED_BOTH);
+        janelaPrincipal.setMinimumSize(new Dimension(1000, 700));
 
         // Conteúdo principal rolável
         JPanel painelConteudoPrincipal = new JPanel();
@@ -84,8 +174,6 @@ public class PainelPrincipal {
         btnImportarLista.setBorder(BorderFactory.createCompoundBorder(
                 BorderFactory.createLineBorder(new Color(203, 213, 225)),
                 BorderFactory.createEmptyBorder(6, 12, 6, 12)));
-        btnImportarLista.addActionListener(e ->
-                JOptionPane.showMessageDialog(janelaPrincipal, "Ação executada: Importar Lista (.txt)"));
         painelBarraSuperior.add(btnImportarLista);
 
         painelBarraSuperior.add(Box.createRigidArea(new Dimension(12, 20)));
@@ -103,8 +191,7 @@ public class PainelPrincipal {
         btnExportarLista.setBorder(BorderFactory.createCompoundBorder(
                 BorderFactory.createLineBorder(new Color(203, 213, 225)),
                 BorderFactory.createEmptyBorder(6, 12, 6, 12)));
-        btnExportarLista.addActionListener(e ->
-                JOptionPane.showMessageDialog(janelaPrincipal, "Ação executada: Exportar Lista (.txt)"));
+        btnExportarLista.addActionListener(e -> exportarLista(janelaPrincipal));
         painelBarraSuperior.add(btnExportarLista);
 
         painelBarraSuperior.add(Box.createRigidArea(new Dimension(12, 20)));
@@ -122,8 +209,7 @@ public class PainelPrincipal {
         btnSalvarModelo.setBorder(BorderFactory.createCompoundBorder(
                 BorderFactory.createLineBorder(new Color(203, 213, 225)),
                 BorderFactory.createEmptyBorder(6, 12, 6, 12)));
-        btnSalvarModelo.addActionListener(e ->
-                JOptionPane.showMessageDialog(janelaPrincipal, "Ação executada: Salvar como Modelo"));
+        btnSalvarModelo.addActionListener(e -> salvarModelo(janelaPrincipal));
         painelBarraSuperior.add(btnSalvarModelo);
 
         // ==========================================
@@ -164,12 +250,10 @@ public class PainelPrincipal {
         btnDefinirOrcamento.setFont(new Font("SansSerif", Font.BOLD, 12));
         btnDefinirOrcamento.setFocusPainted(false);
         btnDefinirOrcamento.setBorderPainted(false);
-        btnDefinirOrcamento.setContentAreaFilled(false);
+        btnDefinirOrcamento.setContentAreaFilled(true);
         btnDefinirOrcamento.setOpaque(true);
         btnDefinirOrcamento.setBorder(BorderFactory.createEmptyBorder(6, 14, 6, 14));
         btnDefinirOrcamento.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-        btnDefinirOrcamento.addActionListener(e ->
-                JOptionPane.showMessageDialog(janelaPrincipal, "Ação executada: Definir Orçamento"));
 
         painelDefinirOrcamento.add(lblValorMensal);
         painelDefinirOrcamento.add(campoValorOrcamento);
@@ -359,9 +443,7 @@ public class PainelPrincipal {
         painelFormularioNovoItem.add(campoNomeProduto, gbcCampoNomeProduto);
 
         // 2. Combo Categoria
-        JComboBox<String> comboCategoria = new JComboBox<>(new String[]{
-                "Hortifruti", "Alimentos", "Bebidas", "Limpeza", "Higiene"
-        });
+        JComboBox<String> comboCategoria = new JComboBox<>(PainelCatalogoItens.getCategoriasDisponiveis().toArray(new String[0]));
         comboCategoria.setPreferredSize(new Dimension(140, 34));
         comboCategoria.setBackground(new Color(243, 244, 246));
 
@@ -410,6 +492,21 @@ public class PainelPrincipal {
         btnUnidadeKg.setForeground(new Color(100, 116, 139));
         btnUnidadeKg.setFont(new Font("SansSerif", Font.PLAIN, 12));
 
+        // 4. Spinner Qtd (declarado antes dos listeners para ser acessível)
+        JSpinner spinnerQuantidade = new JSpinner(new SpinnerNumberModel(1.0, 0.0, 999.0, 1.0));
+        configurarNumero(spinnerQuantidade, "0.##");
+        spinnerQuantidade.setPreferredSize(new Dimension(68, 34));
+        spinnerQuantidade.setMinimumSize(new Dimension(68, 34));
+        ((JSpinner.DefaultEditor) spinnerQuantidade.getEditor()).getTextField().setBackground(new Color(243, 244, 246));
+
+        GridBagConstraints gbcSpinnerQuantidade = new GridBagConstraints();
+        gbcSpinnerQuantidade.gridx = 3;
+        gbcSpinnerQuantidade.gridy = 1;
+        gbcSpinnerQuantidade.weightx = 0.0;
+        gbcSpinnerQuantidade.fill = GridBagConstraints.BOTH;
+        gbcSpinnerQuantidade.insets = new Insets(0, 0, 0, 10);
+        painelFormularioNovoItem.add(spinnerQuantidade, gbcSpinnerQuantidade);
+
         ButtonGroup grupoUnidadeMedida = new ButtonGroup();
         grupoUnidadeMedida.add(btnUnidadeUn);
         grupoUnidadeMedida.add(btnUnidadeKg);
@@ -421,6 +518,9 @@ public class PainelPrincipal {
             btnUnidadeKg.setBackground(new Color(243, 244, 246));
             btnUnidadeKg.setForeground(new Color(100, 116, 139));
             btnUnidadeKg.setFont(new Font("SansSerif", Font.PLAIN, 12));
+            lblQuantidade.setText("Qtd");
+            spinnerQuantidade.setModel(new SpinnerNumberModel(1, 0, 999, 1));
+            ((JSpinner.DefaultEditor) spinnerQuantidade.getEditor()).getTextField().setBackground(new Color(243, 244, 246));
         });
 
         btnUnidadeKg.addActionListener(e -> {
@@ -430,6 +530,9 @@ public class PainelPrincipal {
             btnUnidadeUn.setBackground(new Color(243, 244, 246));
             btnUnidadeUn.setForeground(new Color(100, 116, 139));
             btnUnidadeUn.setFont(new Font("SansSerif", Font.PLAIN, 12));
+            lblQuantidade.setText("Peso (kg)");
+            spinnerQuantidade.setModel(new SpinnerNumberModel(0.500, 0.0, 999.0, 0.100));
+            ((JSpinner.DefaultEditor) spinnerQuantidade.getEditor()).getTextField().setBackground(new Color(243, 244, 246));
         });
 
         painelSeletorUnidade.add(btnUnidadeUn);
@@ -444,23 +547,9 @@ public class PainelPrincipal {
         gbcPainelSeletorUnidade.insets = new Insets(0, 0, 0, 10);
         painelFormularioNovoItem.add(painelSeletorUnidade, gbcPainelSeletorUnidade);
 
-        // 4. Spinner Qtd
-        JSpinner spinnerQuantidade = new JSpinner(new SpinnerNumberModel(1, 1, 999, 1));
-        spinnerQuantidade.setPreferredSize(new Dimension(68, 34));
-        spinnerQuantidade.setMinimumSize(new Dimension(68, 34));
-        ((JSpinner.DefaultEditor) spinnerQuantidade.getEditor()).getTextField().setBackground(new Color(243, 244, 246));
-
-        GridBagConstraints gbcSpinnerQuantidade = new GridBagConstraints();
-        gbcSpinnerQuantidade.gridx = 3;
-        gbcSpinnerQuantidade.gridy = 1;
-        gbcSpinnerQuantidade.weightx = 0.0;
-        gbcSpinnerQuantidade.fill = GridBagConstraints.BOTH;
-        gbcSpinnerQuantidade.insets = new Insets(0, 0, 0, 10);
-        painelFormularioNovoItem.add(spinnerQuantidade, gbcSpinnerQuantidade);
-
         // 5. Spinner Preço R$
         JSpinner spinnerPrecoUnitario = new JSpinner(new SpinnerNumberModel(9.90, 0.00, 99999.99, 0.50));
-        spinnerPrecoUnitario.setEditor(new JSpinner.NumberEditor(spinnerPrecoUnitario, "0.00"));
+        configurarNumero(spinnerPrecoUnitario, "0.00");
         spinnerPrecoUnitario.setPreferredSize(new Dimension(84, 34));
         spinnerPrecoUnitario.setMinimumSize(new Dimension(84, 34));
         ((JSpinner.DefaultEditor) spinnerPrecoUnitario.getEditor()).getTextField().setBackground(new Color(243, 244, 246));
@@ -480,19 +569,13 @@ public class PainelPrincipal {
         btnAdicionarNovoItem.setBackground(corAzulPrimario);
         btnAdicionarNovoItem.setFocusPainted(false);
         btnAdicionarNovoItem.setBorderPainted(false);
-        btnAdicionarNovoItem.setContentAreaFilled(false);
+        btnAdicionarNovoItem.setContentAreaFilled(true);
         btnAdicionarNovoItem.setOpaque(true);
         btnAdicionarNovoItem.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
         btnAdicionarNovoItem.setBorder(BorderFactory.createEmptyBorder(4, 14, 4, 14));
         btnAdicionarNovoItem.setMargin(new Insets(0, 0, 0, 0));
         btnAdicionarNovoItem.setPreferredSize(new Dimension(118, 34));
         btnAdicionarNovoItem.setMinimumSize(new Dimension(114, 34));
-
-        btnAdicionarNovoItem.addActionListener(e -> {
-            String unidade = btnUnidadeUn.isSelected() ? "un" : "kg";
-            JOptionPane.showMessageDialog(janelaPrincipal,
-                    "Adicionar: " + campoNomeProduto.getText() + " (" + spinnerQuantidade.getValue() + " " + unidade + ")");
-        });
 
         campoNomeProduto.addActionListener(e -> btnAdicionarNovoItem.doClick());
 
@@ -788,23 +871,23 @@ public class PainelPrincipal {
         painelAcoesItem1.setPreferredSize(new Dimension(82, 26));
         JButton btnEditarItem1 = new JButton(FontIcon.of(FontAwesomeSolid.PENCIL_ALT, 11, new Color(51, 65, 85)));
         btnEditarItem1.setToolTipText("Editar item");
-        btnEditarItem1.setBackground(Color.WHITE);
+        btnEditarItem1.setBackground(new Color(248, 250, 252));
         btnEditarItem1.setFocusPainted(false);
         btnEditarItem1.setContentAreaFilled(false);
         btnEditarItem1.setOpaque(true);
         btnEditarItem1.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
         btnEditarItem1.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createLineBorder(new Color(203, 213, 225)),
+                BorderFactory.createLineBorder(new Color(148, 163, 184)),
                 BorderFactory.createEmptyBorder(4, 7, 4, 7)));
-        JButton btnExcluirItem1 = new JButton(FontIcon.of(FontAwesomeSolid.TRASH_ALT, 11, new Color(51, 65, 85)));
+        JButton btnExcluirItem1 = new JButton(FontIcon.of(FontAwesomeSolid.TRASH_ALT, 11, new Color(185, 28, 28)));
         btnExcluirItem1.setToolTipText("Excluir item");
-        btnExcluirItem1.setBackground(Color.WHITE);
+        btnExcluirItem1.setBackground(new Color(248, 250, 252));
         btnExcluirItem1.setFocusPainted(false);
         btnExcluirItem1.setContentAreaFilled(false);
         btnExcluirItem1.setOpaque(true);
         btnExcluirItem1.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
         btnExcluirItem1.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createLineBorder(new Color(203, 213, 225)),
+                BorderFactory.createLineBorder(new Color(148, 163, 184)),
                 BorderFactory.createEmptyBorder(4, 7, 4, 7)));
         painelAcoesItem1.add(btnEditarItem1);
         painelAcoesItem1.add(btnExcluirItem1);
@@ -915,23 +998,23 @@ public class PainelPrincipal {
         painelAcoesItem2.setPreferredSize(new Dimension(82, 26));
         JButton btnEditarItem2 = new JButton(FontIcon.of(FontAwesomeSolid.PENCIL_ALT, 11, new Color(51, 65, 85)));
         btnEditarItem2.setToolTipText("Editar item");
-        btnEditarItem2.setBackground(Color.WHITE);
+        btnEditarItem2.setBackground(new Color(248, 250, 252));
         btnEditarItem2.setFocusPainted(false);
         btnEditarItem2.setContentAreaFilled(false);
         btnEditarItem2.setOpaque(true);
         btnEditarItem2.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
         btnEditarItem2.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createLineBorder(new Color(203, 213, 225)),
+                BorderFactory.createLineBorder(new Color(148, 163, 184)),
                 BorderFactory.createEmptyBorder(4, 7, 4, 7)));
-        JButton btnExcluirItem2 = new JButton(FontIcon.of(FontAwesomeSolid.TRASH_ALT, 11, new Color(51, 65, 85)));
+        JButton btnExcluirItem2 = new JButton(FontIcon.of(FontAwesomeSolid.TRASH_ALT, 11, new Color(185, 28, 28)));
         btnExcluirItem2.setToolTipText("Excluir item");
-        btnExcluirItem2.setBackground(Color.WHITE);
+        btnExcluirItem2.setBackground(new Color(248, 250, 252));
         btnExcluirItem2.setFocusPainted(false);
         btnExcluirItem2.setContentAreaFilled(false);
         btnExcluirItem2.setOpaque(true);
         btnExcluirItem2.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
         btnExcluirItem2.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createLineBorder(new Color(203, 213, 225)),
+                BorderFactory.createLineBorder(new Color(148, 163, 184)),
                 BorderFactory.createEmptyBorder(4, 7, 4, 7)));
         painelAcoesItem2.add(btnEditarItem2);
         painelAcoesItem2.add(btnExcluirItem2);
@@ -1042,23 +1125,23 @@ public class PainelPrincipal {
         painelAcoesItem3.setPreferredSize(new Dimension(82, 26));
         JButton btnEditarItem3 = new JButton(FontIcon.of(FontAwesomeSolid.PENCIL_ALT, 11, new Color(51, 65, 85)));
         btnEditarItem3.setToolTipText("Editar item");
-        btnEditarItem3.setBackground(Color.WHITE);
+        btnEditarItem3.setBackground(new Color(248, 250, 252));
         btnEditarItem3.setFocusPainted(false);
         btnEditarItem3.setContentAreaFilled(false);
         btnEditarItem3.setOpaque(true);
         btnEditarItem3.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
         btnEditarItem3.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createLineBorder(new Color(203, 213, 225)),
+                BorderFactory.createLineBorder(new Color(148, 163, 184)),
                 BorderFactory.createEmptyBorder(4, 7, 4, 7)));
-        JButton btnExcluirItem3 = new JButton(FontIcon.of(FontAwesomeSolid.TRASH_ALT, 11, new Color(51, 65, 85)));
+        JButton btnExcluirItem3 = new JButton(FontIcon.of(FontAwesomeSolid.TRASH_ALT, 11, new Color(185, 28, 28)));
         btnExcluirItem3.setToolTipText("Excluir item");
-        btnExcluirItem3.setBackground(Color.WHITE);
+        btnExcluirItem3.setBackground(new Color(248, 250, 252));
         btnExcluirItem3.setFocusPainted(false);
         btnExcluirItem3.setContentAreaFilled(false);
         btnExcluirItem3.setOpaque(true);
         btnExcluirItem3.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
         btnExcluirItem3.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createLineBorder(new Color(203, 213, 225)),
+                BorderFactory.createLineBorder(new Color(148, 163, 184)),
                 BorderFactory.createEmptyBorder(4, 7, 4, 7)));
         painelAcoesItem3.add(btnEditarItem3);
         painelAcoesItem3.add(btnExcluirItem3);
@@ -1186,23 +1269,23 @@ public class PainelPrincipal {
         painelAcoesItem4.setPreferredSize(new Dimension(82, 26));
         JButton btnEditarItem4 = new JButton(FontIcon.of(FontAwesomeSolid.PENCIL_ALT, 11, new Color(51, 65, 85)));
         btnEditarItem4.setToolTipText("Editar item");
-        btnEditarItem4.setBackground(Color.WHITE);
+        btnEditarItem4.setBackground(new Color(248, 250, 252));
         btnEditarItem4.setFocusPainted(false);
         btnEditarItem4.setContentAreaFilled(false);
         btnEditarItem4.setOpaque(true);
         btnEditarItem4.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
         btnEditarItem4.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createLineBorder(new Color(203, 213, 225)),
+                BorderFactory.createLineBorder(new Color(148, 163, 184)),
                 BorderFactory.createEmptyBorder(4, 7, 4, 7)));
-        JButton btnExcluirItem4 = new JButton(FontIcon.of(FontAwesomeSolid.TRASH_ALT, 11, new Color(51, 65, 85)));
+        JButton btnExcluirItem4 = new JButton(FontIcon.of(FontAwesomeSolid.TRASH_ALT, 11, new Color(185, 28, 28)));
         btnExcluirItem4.setToolTipText("Excluir item");
-        btnExcluirItem4.setBackground(Color.WHITE);
+        btnExcluirItem4.setBackground(new Color(248, 250, 252));
         btnExcluirItem4.setFocusPainted(false);
         btnExcluirItem4.setContentAreaFilled(false);
         btnExcluirItem4.setOpaque(true);
         btnExcluirItem4.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
         btnExcluirItem4.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createLineBorder(new Color(203, 213, 225)),
+                BorderFactory.createLineBorder(new Color(148, 163, 184)),
                 BorderFactory.createEmptyBorder(4, 7, 4, 7)));
         painelAcoesItem4.add(btnEditarItem4);
         painelAcoesItem4.add(btnExcluirItem4);
@@ -1313,23 +1396,23 @@ public class PainelPrincipal {
         painelAcoesItem5.setPreferredSize(new Dimension(82, 26));
         JButton btnEditarItem5 = new JButton(FontIcon.of(FontAwesomeSolid.PENCIL_ALT, 11, new Color(51, 65, 85)));
         btnEditarItem5.setToolTipText("Editar item");
-        btnEditarItem5.setBackground(Color.WHITE);
+        btnEditarItem5.setBackground(new Color(248, 250, 252));
         btnEditarItem5.setFocusPainted(false);
         btnEditarItem5.setContentAreaFilled(false);
         btnEditarItem5.setOpaque(true);
         btnEditarItem5.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
         btnEditarItem5.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createLineBorder(new Color(203, 213, 225)),
+                BorderFactory.createLineBorder(new Color(148, 163, 184)),
                 BorderFactory.createEmptyBorder(4, 7, 4, 7)));
-        JButton btnExcluirItem5 = new JButton(FontIcon.of(FontAwesomeSolid.TRASH_ALT, 11, new Color(51, 65, 85)));
+        JButton btnExcluirItem5 = new JButton(FontIcon.of(FontAwesomeSolid.TRASH_ALT, 11, new Color(185, 28, 28)));
         btnExcluirItem5.setToolTipText("Excluir item");
-        btnExcluirItem5.setBackground(Color.WHITE);
+        btnExcluirItem5.setBackground(new Color(248, 250, 252));
         btnExcluirItem5.setFocusPainted(false);
         btnExcluirItem5.setContentAreaFilled(false);
         btnExcluirItem5.setOpaque(true);
         btnExcluirItem5.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
         btnExcluirItem5.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createLineBorder(new Color(203, 213, 225)),
+                BorderFactory.createLineBorder(new Color(148, 163, 184)),
                 BorderFactory.createEmptyBorder(4, 7, 4, 7)));
         painelAcoesItem5.add(btnEditarItem5);
         painelAcoesItem5.add(btnExcluirItem5);
@@ -1408,8 +1491,6 @@ public class PainelPrincipal {
         btnLimparColetados.setBorder(BorderFactory.createCompoundBorder(
                 BorderFactory.createLineBorder(new Color(203, 213, 225)),
                 BorderFactory.createEmptyBorder(6, 12, 6, 12)));
-        btnLimparColetados.addActionListener(e ->
-                JOptionPane.showMessageDialog(janelaPrincipal, "Ação executada: Limpar Coletados"));
 
         painelBotoesLote.add(btnMarcarTodos);
         painelBotoesLote.add(btnDesmarcarTodos);
@@ -1425,84 +1506,208 @@ public class PainelPrincipal {
         // INTERATIVIDADE DOS CHECKBOXES E FILTROS
         // ==========================================
 
-        Runnable atualizarListaEProgresso = () -> {
-            JCheckBox[] checks = {checkItem1, checkItem2, checkItem3, checkItem4, checkItem5};
-            JPanel[] linhas = {painelLinhaItem1, painelLinhaItem2, painelLinhaItem3, painelLinhaItem4, painelLinhaItem5};
-            JLabel[] labelsNome = {lblNomeItem1, lblNomeItem2, lblNomeItem3, lblNomeItem4, lblNomeItem5};
-            String[] nomes = {
-                    "Maçã Gala Nacional",
-                    "Banana Prata Climatizada",
-                    "Tomate Italiano Maduro",
-                    "Arroz Branco Tipo 1 (Pacote 5kg)",
-                    "Azeite de Oliva Extra Virgem 500ml"
-            };
-            String[] descricoes = {
-                    "Frutas frescas para a semana",
-                    "Penca selecionada",
-                    "Para molho e salada",
-                    "Marca Tio João ou similar",
-                    "Vidro escuro acidez máx. 0.5%"
-            };
-            String[] categorias = {"Hortifruti", "Hortifruti", "Hortifruti", "Alimentos", "Alimentos"};
-
-            int coletados = 0;
-            boolean temHortifrutiVisivel = false;
-            boolean temAlimentosVisivel = false;
-
-            for (int i = 0; i < checks.length; i++) {
-                boolean marcado = checks[i].isSelected();
-                if (marcado) {
-                    coletados++;
-                }
-                linhas[i].setBackground(marcado ? new Color(248, 250, 252) : Color.WHITE);
-                labelsNome[i].setText(marcado ? "<html><strike>" + nomes[i] + "</strike></html>" : nomes[i]);
-                labelsNome[i].setForeground(marcado ? new Color(100, 116, 139) : new Color(15, 23, 42));
-
-                boolean bateCat = "Todas".equals(categoriaFiltroAtiva) || categorias[i].equals(categoriaFiltroAtiva);
-                boolean bateBusca = termoBuscaAtivo.isEmpty()
-                        || nomes[i].toLowerCase().contains(termoBuscaAtivo)
-                        || descricoes[i].toLowerCase().contains(termoBuscaAtivo);
-                boolean visivel = bateCat && bateBusca;
-                linhas[i].setVisible(visivel);
-
-                if (visivel && "Hortifruti".equals(categorias[i])) {
-                    temHortifrutiVisivel = true;
-                }
-                if (visivel && "Alimentos".equals(categorias[i])) {
-                    temAlimentosVisivel = true;
-                }
+        Map<ItemCompra, JPanel> linhas = new LinkedHashMap<>();
+        Map<String, JPanel> gruposAdicionais = new LinkedHashMap<>();
+        JPanel[] linhasIniciais = {painelLinhaItem1, painelLinhaItem2, painelLinhaItem3, painelLinhaItem4, painelLinhaItem5};
+        Consumer<ItemCompra> editarItem = item -> {
+            itemEmEdicao = item;
+            campoNomeProduto.setText(item.getNome());
+            comboCategoria.getModel().setSelectedItem(item.getCategoria());
+            if (item instanceof ItemPorPeso peso) {
+                btnUnidadeKg.doClick(0);
+                spinnerQuantidade.setValue(peso.getPesoKg());
+            } else {
+                btnUnidadeUn.doClick(0);
+                spinnerQuantidade.setValue((double) ((ItemUnidade) item).getQuantidade());
             }
-
-            painelGrupoHortifruti.setVisible(temHortifrutiVisivel);
-            painelGrupoAlimentos.setVisible(temAlimentosVisivel);
-
-            int percentual = (int) Math.round((coletados * 100.0) / checks.length);
-            lblResumoProgresso.setText(String.format(
-                    "<html><b>Progresso:</b> %d de %d itens coletados (%d%%)</html>",
-                    coletados, checks.length, percentual));
+            spinnerPrecoUnitario.setValue(item.getPrecoUnitario());
+            btnAdicionarNovoItem.setText("Salvar");
+            campoNomeProduto.requestFocusInWindow();
+        };
+        Runnable limparEdicao = () -> {
+            itemEmEdicao = null;
+            btnAdicionarNovoItem.setText("+ Adicionar");
+            campoNomeProduto.setText("");
         };
 
-        checkItem1.addActionListener(e -> atualizarListaEProgresso.run());
-        checkItem2.addActionListener(e -> atualizarListaEProgresso.run());
-        checkItem3.addActionListener(e -> atualizarListaEProgresso.run());
-        checkItem4.addActionListener(e -> atualizarListaEProgresso.run());
-        checkItem5.addActionListener(e -> atualizarListaEProgresso.run());
+        for (int i = 0; i < linhasIniciais.length; i++) {
+            ItemCompra item = ITENS_INICIAIS.get(i);
+            linhas.put(item, linhasIniciais[i]);
+            vincularLinha(linhasIniciais[i], item, editarItem);
+        }
+
+        atualizarListaEProgresso = () -> {
+            List<ItemCompra> itens = listaCompras.listarPorCategoria("Todas");
+            linhas.entrySet().removeIf(entrada -> {
+                if (itens.contains(entrada.getKey())) {
+                    return false;
+                }
+                painelListaCompras.remove(entrada.getValue());
+                return true;
+            });
+            if (itemEmEdicao != null && !itens.contains(itemEmEdicao)) {
+                limparEdicao.run();
+            }
+
+            int coletados = 0;
+            Map<String, List<JPanel>> linhasPorCategoria = new LinkedHashMap<>();
+            linhasPorCategoria.put("Hortifruti", new ArrayList<>());
+            linhasPorCategoria.put("Alimentos", new ArrayList<>());
+
+            for (ItemCompra item : itens) {
+                String categoria = categoriaLista(item.getCategoria());
+                boolean grupoHortifruti = "Hortifruti".equalsIgnoreCase(categoria);
+                boolean grupoAlimentos = "Alimentos".equalsIgnoreCase(categoria);
+                JPanel linha = linhas.computeIfAbsent(item, novoItem -> {
+                    JPanel novaLinha = (JPanel) copiarComponente(grupoHortifruti ? painelLinhaItem1 : painelLinhaItem4);
+                    JLabel descricao = (JLabel) ((JPanel) novaLinha.getComponent(1)).getComponent(2);
+                    descricao.setText("");
+                    vincularLinha(novaLinha, novoItem, editarItem);
+                    painelListaCompras.add(novaLinha);
+                    return novaLinha;
+                });
+                atualizarLinha(linha, item);
+                if (item.isColetado()) {
+                    coletados++;
+                }
+                JLabel descricao = (JLabel) ((JPanel) linha.getComponent(1)).getComponent(2);
+                boolean bateCat = "Todas".equals(categoriaFiltroAtiva) || categoria.equalsIgnoreCase(categoriaFiltroAtiva);
+                boolean bateBusca = termoBuscaAtivo.isEmpty()
+                        || item.getNome().toLowerCase(LOCALE_BR).contains(termoBuscaAtivo)
+                        || descricao.getText().toLowerCase(LOCALE_BR).contains(termoBuscaAtivo);
+                boolean visivel = bateCat && bateBusca;
+                linha.setVisible(visivel);
+                String grupo = grupoHortifruti ? "Hortifruti" : grupoAlimentos ? "Alimentos" : categoria;
+                linhasPorCategoria.computeIfAbsent(grupo, chave -> new ArrayList<>()).add(linha);
+            }
+
+            gruposAdicionais.entrySet().removeIf(entrada -> {
+                if (linhasPorCategoria.containsKey(entrada.getKey())) return false;
+                painelListaCompras.remove(entrada.getValue());
+                return true;
+            });
+            int posicao = painelListaCompras.getComponentZOrder(cabecalhoTabelaItens) + 1;
+            for (Map.Entry<String, List<JPanel>> grupo : linhasPorCategoria.entrySet()) {
+                JPanel cabecalho = switch (grupo.getKey()) {
+                    case "Hortifruti" -> painelGrupoHortifruti;
+                    case "Alimentos" -> painelGrupoAlimentos;
+                    default -> gruposAdicionais.computeIfAbsent(grupo.getKey(), chave -> {
+                        JPanel novo = (JPanel) copiarComponente(painelGrupoAlimentos);
+                        painelListaCompras.add(novo);
+                        return novo;
+                    });
+                };
+                JLabel titulo = (JLabel) cabecalho.getComponent(0);
+                if (gruposAdicionais.containsKey(grupo.getKey())) {
+                    titulo.putClientProperty("html.disable", true);
+                }
+                String nomeGrupo = switch (grupo.getKey()) {
+                    case "Hortifruti" -> "HORTIFRÚTI & FRESCOS";
+                    case "Alimentos" -> "ALIMENTOS & MERCEARIA";
+                    default -> grupo.getKey().toUpperCase(LOCALE_BR);
+                };
+                titulo.setText(nomeGrupo + " (" + grupo.getValue().size() + " itens)");
+                cabecalho.setVisible(grupo.getValue().stream().anyMatch(Component::isVisible));
+                painelListaCompras.setComponentZOrder(cabecalho, posicao++);
+                for (JPanel linha : grupo.getValue()) {
+                    painelListaCompras.setComponentZOrder(linha, posicao++);
+                }
+            }
+            int percentual = itens.isEmpty() ? 0 : (int) Math.round(coletados * 100.0 / itens.size());
+            btnAbaTodas.setText("Todas (" + itens.size() + ")");
+            btnAbaHortifruti.setText("Hortifruti (" + linhasPorCategoria.get("Hortifruti").size() + ")");
+            btnAbaAlimentos.setText("Alimentos (" + linhasPorCategoria.get("Alimentos").size() + ")");
+            lblResumoProgresso.setText(String.format(
+                    "<html><b>Progresso:</b> %d de %d itens coletados (%d%%)</html>",
+                    coletados, itens.size(), percentual));
+
+            double orcamento = listaCompras.getOrcamento();
+            double gasto = listaCompras.calcularTotalColetado();
+            lblValorOrcamentoMensal.setText(moeda(orcamento));
+            lblValorTotalGasto.setText(moeda(gasto));
+            lblValorSaldoDisponivel.setText(moeda(listaCompras.calcularSaldoRestante()));
+            lblValorSaldoDisponivel.setToolTipText(ModalConfigurarMetas.deveNotificarCabecalho()
+                    && !listaCompras.temSaldoDisponivel() ? "O orçamento foi ultrapassado!" : null);
+            barraProgressoOrcamento.setValue((int) Math.round(Math.min(100, gasto * 100 / orcamento)));
+            painelListaCompras.revalidate();
+            painelListaCompras.repaint();
+        };
+
+        btnImportarLista.addActionListener(e -> {
+            if (importarLista(janelaPrincipal)) {
+                campoValorOrcamento.setText("");
+                atualizarListaEProgresso.run();
+            }
+        });
+        btnDefinirOrcamento.addActionListener(e -> {
+            try {
+                listaCompras.definirOrcamento(lerValorMonetario(campoValorOrcamento.getText()));
+                atualizarListaEProgresso.run();
+            } catch (NumberFormatException | ValorInvalidoException ex) {
+                mostrarErro(janelaPrincipal, "Informe um orçamento maior que zero.");
+            }
+        });
+        btnAdicionarNovoItem.addActionListener(e -> {
+            try {
+                String nome = campoNomeProduto.getText().trim();
+                String categoria = (String) comboCategoria.getSelectedItem();
+                double quantidade = lerSpinner(spinnerQuantidade);
+                double preco = lerSpinner(spinnerPrecoUnitario);
+                ItemCompra item = criarItem(nome, categoria, preco, quantidade, btnUnidadeKg.isSelected());
+
+                if (itemEmEdicao == null) {
+                    listaCompras.adicionarItem(item);
+                } else if (item.getNome().equals(itemEmEdicao.getNome())
+                        && item.getCategoria().equals(itemEmEdicao.getCategoria())
+                        && item.getClass() == itemEmEdicao.getClass()) {
+                    if (itemEmEdicao instanceof ItemPorPeso peso) {
+                        peso.setPesoKg(quantidade);
+                    } else {
+                        ((ItemUnidade) itemEmEdicao).setQuantidade((int) quantidade);
+                    }
+                    itemEmEdicao.setPrecoUnitario(preco);
+                } else {
+                    item.setColetado(itemEmEdicao.isColetado());
+                    boolean mesmaChave = item.getCategoria().equals(itemEmEdicao.getCategoria())
+                            && item.getNome().equalsIgnoreCase(itemEmEdicao.getNome());
+                    if (mesmaChave) listaCompras.removerItem(itemEmEdicao.getCategoria(), itemEmEdicao.getNome());
+                    listaCompras.adicionarItem(item);
+                    if (!mesmaChave) listaCompras.removerItem(itemEmEdicao.getCategoria(), itemEmEdicao.getNome());
+                    JPanel linha = linhas.remove(itemEmEdicao);
+                    if (item.getCategoria().equals(itemEmEdicao.getCategoria())) {
+                        linhas.put(item, linha);
+                        vincularLinha(linha, item, editarItem);
+                    } else {
+                        painelListaCompras.remove(linha);
+                    }
+                }
+                limparEdicao.run();
+                atualizarListaEProgresso.run();
+            } catch (ParseException ex) {
+                mostrarErro(janelaPrincipal, "Informe uma quantidade e um preço válidos.");
+            } catch (ValorInvalidoException | ItemDuplicadoException ex) {
+                mostrarErro(janelaPrincipal, ex.getMessage());
+            }
+        });
+
+        btnLimparColetados.addActionListener(e -> {
+            for (ItemCompra item : listaCompras.listarPorCategoria("Todas")) {
+                if (item.isColetado()) listaCompras.removerItem(item.getCategoria(), item.getNome());
+            }
+            atualizarListaEProgresso.run();
+        });
 
         btnMarcarTodos.addActionListener(e -> {
-            if (painelLinhaItem1.isVisible()) checkItem1.setSelected(true);
-            if (painelLinhaItem2.isVisible()) checkItem2.setSelected(true);
-            if (painelLinhaItem3.isVisible()) checkItem3.setSelected(true);
-            if (painelLinhaItem4.isVisible()) checkItem4.setSelected(true);
-            if (painelLinhaItem5.isVisible()) checkItem5.setSelected(true);
+            linhas.forEach((item, linha) -> {
+                if (linha.isVisible()) item.setColetado(true);
+            });
             atualizarListaEProgresso.run();
         });
 
         btnDesmarcarTodos.addActionListener(e -> {
-            if (painelLinhaItem1.isVisible()) checkItem1.setSelected(false);
-            if (painelLinhaItem2.isVisible()) checkItem2.setSelected(false);
-            if (painelLinhaItem3.isVisible()) checkItem3.setSelected(false);
-            if (painelLinhaItem4.isVisible()) checkItem4.setSelected(false);
-            if (painelLinhaItem5.isVisible()) checkItem5.setSelected(false);
+            linhas.forEach((item, linha) -> {
+                if (linha.isVisible()) item.setColetado(false);
+            });
             atualizarListaEProgresso.run();
         });
 
@@ -1532,7 +1737,7 @@ public class PainelPrincipal {
 
         campoPesquisaLista.getDocument().addDocumentListener(new DocumentListener() {
             private void filtrar() {
-                termoBuscaAtivo = campoPesquisaLista.getText().trim().toLowerCase();
+                termoBuscaAtivo = campoPesquisaLista.getText().trim().toLowerCase(LOCALE_BR);
                 atualizarListaEProgresso.run();
             }
 
@@ -1591,10 +1796,12 @@ public class PainelPrincipal {
         btnMenuListaAtual.setForeground(Color.WHITE);
         btnMenuListaAtual.setFocusPainted(false);
         btnMenuListaAtual.setBorderPainted(false);
-        btnMenuListaAtual.setContentAreaFilled(false);
+        btnMenuListaAtual.setContentAreaFilled(true);
         btnMenuListaAtual.setOpaque(true);
         btnMenuListaAtual.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-        btnMenuListaAtual.setBorder(BorderFactory.createEmptyBorder(7, 13, 7, 13));
+        btnMenuListaAtual.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(new Color(203, 213, 225)),
+                BorderFactory.createEmptyBorder(6, 12, 6, 12)));
         GridBagConstraints gbcBtnListaAtual = new GridBagConstraints();
         gbcBtnListaAtual.anchor = GridBagConstraints.NORTH;
         gbcBtnListaAtual.fill = GridBagConstraints.HORIZONTAL;
@@ -1615,8 +1822,7 @@ public class PainelPrincipal {
         btnMenuOrcamento.setBorder(BorderFactory.createCompoundBorder(
                 BorderFactory.createLineBorder(new Color(203, 213, 225)),
                 BorderFactory.createEmptyBorder(6, 12, 6, 12)));
-        btnMenuOrcamento.addActionListener(e ->
-                JOptionPane.showMessageDialog(janelaPrincipal, "Navegar para: Orçamento & Custos"));
+        btnMenuOrcamento.addActionListener(e -> navegar(janelaPrincipal, new PainelOrcamento()::exibirJanela));
         GridBagConstraints gbcBtnOrcamento = new GridBagConstraints();
         gbcBtnOrcamento.anchor = GridBagConstraints.NORTH;
         gbcBtnOrcamento.fill = GridBagConstraints.HORIZONTAL;
@@ -1637,8 +1843,7 @@ public class PainelPrincipal {
         btnMenuCatalogo.setBorder(BorderFactory.createCompoundBorder(
                 BorderFactory.createLineBorder(new Color(203, 213, 225)),
                 BorderFactory.createEmptyBorder(6, 12, 6, 12)));
-        btnMenuCatalogo.addActionListener(e ->
-                JOptionPane.showMessageDialog(janelaPrincipal, "Navegar para: Catálogo de Itens"));
+        btnMenuCatalogo.addActionListener(e -> navegar(janelaPrincipal, new PainelCatalogoItens()::exibirJanela));
         GridBagConstraints gbcBtnCatalogo = new GridBagConstraints();
         gbcBtnCatalogo.anchor = GridBagConstraints.NORTH;
         gbcBtnCatalogo.fill = GridBagConstraints.HORIZONTAL;
@@ -1659,8 +1864,7 @@ public class PainelPrincipal {
         btnMenuListasSalvas.setBorder(BorderFactory.createCompoundBorder(
                 BorderFactory.createLineBorder(new Color(203, 213, 225)),
                 BorderFactory.createEmptyBorder(6, 12, 6, 12)));
-        btnMenuListasSalvas.addActionListener(e ->
-                JOptionPane.showMessageDialog(janelaPrincipal, "Navegar para: Listas Salvas"));
+        btnMenuListasSalvas.addActionListener(e -> navegar(janelaPrincipal, new PainelListasSalvas()::exibirJanela));
         GridBagConstraints gbcBtnListasSalvas = new GridBagConstraints();
         gbcBtnListasSalvas.anchor = GridBagConstraints.NORTH;
         gbcBtnListasSalvas.fill = GridBagConstraints.HORIZONTAL;
@@ -1691,23 +1895,244 @@ public class PainelPrincipal {
         janelaPrincipal.getContentPane().add(painelBarraSuperior, BorderLayout.NORTH);
         janelaPrincipal.getContentPane().add(painelAreaCentral, BorderLayout.CENTER);
 
+        atualizarListaEProgresso.run();
         janelaPrincipal.setVisible(true);
+    }
+
+    static ListaCompras getListaCompras() {
+        return listaCompras;
+    }
+
+    static GerenciadorArquivos getGerenciadorArquivos() {
+        return GERENCIADOR_ARQUIVOS;
+    }
+
+    static void carregarLista(ListaCompras lista) {
+        listaCompras = lista;
+    }
+
+    static void navegar(JFrame janelaAtual, Runnable abrirDestino) {
+        abrirDestino.run();
+        janelaAtual.dispose();
+    }
+
+    static void mostrarErro(Component janela, String mensagem) {
+        JOptionPane.showMessageDialog(janela, mensagem, "SmartList", JOptionPane.WARNING_MESSAGE);
+    }
+
+    static File escolherArquivoTxt(Component janela, boolean salvar) {
+        JFileChooser seletor = new JFileChooser();
+        seletor.setFileFilter(new FileNameExtensionFilter("Lista de compras (.txt)", "txt"));
+        seletor.setAcceptAllFileFilterUsed(false);
+        int resultado = salvar ? seletor.showSaveDialog(janela) : seletor.showOpenDialog(janela);
+        return resultado == JFileChooser.APPROVE_OPTION ? seletor.getSelectedFile() : null;
+    }
+
+    static boolean importarLista(Component janela) {
+        File arquivo = escolherArquivoTxt(janela, false);
+        if (arquivo == null) return false;
+        try {
+            carregarLista(GERENCIADOR_ARQUIVOS.importarListaTxt(arquivo));
+            PainelListasSalvas.registrarArquivo(arquivo);
+            return true;
+        } catch (FormatoArquivoException e) {
+            mostrarErro(janela, e.getMessage());
+            return false;
+        }
+    }
+
+    static File exportarLista(Component janela) {
+        File arquivo = escolherArquivoTxt(janela, true);
+        if (arquivo == null) return null;
+        if (!arquivo.getName().toLowerCase(Locale.ROOT).endsWith(".txt")) {
+            arquivo = new File(arquivo.getParentFile(), arquivo.getName() + ".txt");
+        }
+        if (arquivo.exists() && JOptionPane.showConfirmDialog(janela, "Substituir " + arquivo.getName() + "?",
+                "Exportar Lista", JOptionPane.YES_NO_OPTION) != JOptionPane.YES_OPTION) return null;
+        try {
+            GERENCIADOR_ARQUIVOS.exportarListaTxt(listaCompras, arquivo);
+            PainelListasSalvas.registrarArquivo(arquivo);
+            return arquivo;
+        } catch (IOException e) {
+            mostrarErro(janela, e.getMessage());
+            return null;
+        }
+    }
+
+    static boolean salvarModelo(Component janela) {
+        String nome = JOptionPane.showInputDialog(janela, "Nome do modelo:");
+        if (nome == null) return false;
+        nome = nome.trim();
+        if (nome.toLowerCase(Locale.ROOT).endsWith(".txt")) nome = nome.substring(0, nome.length() - 4);
+        try {
+            if (GERENCIADOR_ARQUIVOS.obterArquivoModelo(nome).exists()
+                    && JOptionPane.showConfirmDialog(janela, "Substituir o modelo " + nome + "?",
+                            "Salvar como Modelo", JOptionPane.YES_NO_OPTION) != JOptionPane.YES_OPTION) return false;
+            GERENCIADOR_ARQUIVOS.salvarModeloPreFabricado(nome, listaCompras);
+            return true;
+        } catch (IOException | IllegalArgumentException e) {
+            mostrarErro(janela, e.getMessage());
+            return false;
+        }
+    }
+
+    static ItemCompra criarItem(String nome, String categoria, double preco, double quantidade, boolean porPeso)
+            throws ValorInvalidoException {
+        if (porPeso) return new ItemPorPeso(nome, categoria, preco, quantidade);
+        if (quantidade != Math.rint(quantidade) || quantidade > Integer.MAX_VALUE) {
+            throw new ValorInvalidoException("Informe uma quantidade inteira para produtos por unidade.");
+        }
+        return new ItemUnidade(nome, categoria, preco, (int) quantidade);
+    }
+
+    private static String moeda(double valor) {
+        return String.format(LOCALE_BR, "R$ %,.2f", valor);
+    }
+
+    static double lerValorMonetario(String texto) {
+        String valor = texto.trim();
+        if (valor.matches("[+-]?\\d{1,3}(\\.\\d{3})+(,\\d+)?")) {
+            valor = valor.replace(".", "");
+        }
+        if (!valor.matches("[+-]?\\d+([.,]\\d+)?")) throw new NumberFormatException();
+        return Double.parseDouble(valor.replace(',', '.'));
+    }
+
+    private static void configurarNumero(JSpinner spinner, String padrao) {
+        JSpinner.NumberEditor editor = new JSpinner.NumberEditor(spinner, padrao);
+        DecimalFormat formato = editor.getFormat();
+        formato.setDecimalFormatSymbols(DecimalFormatSymbols.getInstance(LOCALE_BR));
+        formato.setMaximumFractionDigits(340);
+        spinner.setEditor(editor);
+        editor.getTextField().setValue(spinner.getValue());
+        editor.getTextField().setFocusLostBehavior(JFormattedTextField.PERSIST);
+    }
+
+    private static double lerSpinner(JSpinner spinner) throws ParseException {
+        JSpinner.NumberEditor editor = (JSpinner.NumberEditor) spinner.getEditor();
+        String texto = editor.getTextField().getText();
+        ParsePosition posicao = new ParsePosition(0);
+        if (editor.getFormat().parse(texto, posicao) == null || posicao.getIndex() != texto.length()) {
+            throw new ParseException("Valor numérico inválido.", posicao.getIndex());
+        }
+        spinner.commitEdit();
+        return ((Number) spinner.getValue()).doubleValue();
+    }
+
+    static String categoriaLista(String categoria) {
+        return "Hortifrúti".equalsIgnoreCase(categoria) ? "Hortifruti" : categoria;
+    }
+
+    private void vincularLinha(JPanel linha, ItemCompra item, Consumer<ItemCompra> editarItem) {
+        boolean novaLinha = linha.getClientProperty("itemCompra") == null;
+        linha.putClientProperty("itemCompra", item);
+        if (novaLinha) {
+            JCheckBox check = (JCheckBox) linha.getComponent(0);
+            check.addActionListener(e -> {
+                ((ItemCompra) linha.getClientProperty("itemCompra")).setColetado(check.isSelected());
+                atualizarListaEProgresso.run();
+            });
+            JPanel acoes = (JPanel) linha.getComponent(6);
+            ((JButton) acoes.getComponent(0)).addActionListener(e ->
+                    editarItem.accept((ItemCompra) linha.getClientProperty("itemCompra")));
+            ((JButton) acoes.getComponent(1)).addActionListener(e -> {
+                ItemCompra selecionado = (ItemCompra) linha.getClientProperty("itemCompra");
+                listaCompras.removerItem(selecionado.getCategoria(), selecionado.getNome());
+                atualizarListaEProgresso.run();
+            });
+        }
+    }
+
+    private static void atualizarLinha(JPanel linha, ItemCompra item) {
+        boolean coletado = item.isColetado();
+        ((JCheckBox) linha.getComponent(0)).setSelected(coletado);
+        linha.setBackground(coletado ? new Color(248, 250, 252) : Color.WHITE);
+        JLabel nome = (JLabel) ((JPanel) linha.getComponent(1)).getComponent(0);
+        nome.putClientProperty("html.disable", !coletado);
+        String texto = item.getNome();
+        nome.setText(coletado ? "<html><strike>"
+                + texto.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+                + "</strike></html>" : texto);
+        nome.setForeground(coletado ? new Color(100, 116, 139) : new Color(15, 23, 42));
+        JLabel categoria = (JLabel) ((JPanel) linha.getComponent(2)).getComponent(0);
+        categoria.putClientProperty("html.disable", true);
+        categoria.setText(item.getCategoria());
+        JLabel quantidade = (JLabel) linha.getComponent(3);
+        JLabel preco = (JLabel) linha.getComponent(4);
+        if (item instanceof ItemPorPeso peso) {
+            DecimalFormat formatoPeso = new DecimalFormat("0.0#", DecimalFormatSymbols.getInstance(LOCALE_BR));
+            formatoPeso.setMaximumFractionDigits(340);
+            quantidade.setText(formatoPeso.format(peso.getPesoKg()) + " kg");
+            preco.setText(moeda(item.getPrecoUnitario()) + "/kg");
+        } else {
+            quantidade.setText(((ItemUnidade) item).getQuantidade() + " un");
+            preco.setText(moeda(item.getPrecoUnitario()));
+        }
+        ((JLabel) linha.getComponent(5)).setText(moeda(item.calcularSubtotal()));
+    }
+
+    private static JComponent copiarComponente(JComponent original) {
+        JComponent copia;
+        if (original instanceof JPanel painel) {
+            JPanel novoPainel = new JPanel();
+            if (painel.getLayout() instanceof GridBagLayout grid) {
+                novoPainel.setLayout(new GridBagLayout());
+                for (Component filho : painel.getComponents()) {
+                    novoPainel.add(copiarComponente((JComponent) filho), grid.getConstraints(filho));
+                }
+            } else {
+                if (painel.getLayout() instanceof FlowLayout flow) {
+                    novoPainel.setLayout(new FlowLayout(flow.getAlignment(), flow.getHgap(), flow.getVgap()));
+                } else {
+                    novoPainel.setLayout(new BoxLayout(novoPainel, BoxLayout.Y_AXIS));
+                }
+                for (Component filho : painel.getComponents()) {
+                    novoPainel.add(copiarComponente((JComponent) filho));
+                }
+            }
+            copia = novoPainel;
+        } else if (original instanceof JLabel label) {
+            copia = new JLabel(label.getText(), label.getIcon(), label.getHorizontalAlignment());
+        } else if (original instanceof AbstractButton botao) {
+            AbstractButton novoBotao = botao instanceof JCheckBox ? new JCheckBox() : new JButton(botao.getIcon());
+            novoBotao.setHorizontalAlignment(botao.getHorizontalAlignment());
+            novoBotao.setFocusPainted(botao.isFocusPainted());
+            novoBotao.setContentAreaFilled(botao.isContentAreaFilled());
+            novoBotao.setBorderPainted(botao.isBorderPainted());
+            copia = novoBotao;
+        } else {
+            copia = new Box.Filler(original.getMinimumSize(), original.getPreferredSize(), original.getMaximumSize());
+        }
+        copia.setOpaque(original.isOpaque());
+        copia.setBorder(original.getBorder());
+        copia.setBackground(original.getBackground());
+        copia.setForeground(original.getForeground());
+        copia.setFont(original.getFont());
+        copia.setAlignmentX(original.getAlignmentX());
+        copia.setAlignmentY(original.getAlignmentY());
+        copia.setCursor(original.getCursor());
+        copia.setToolTipText(original.getToolTipText());
+        if (original.isPreferredSizeSet()) copia.setPreferredSize(original.getPreferredSize());
+        if (original.isMinimumSizeSet()) copia.setMinimumSize(original.getMinimumSize());
+        if (original.isMaximumSizeSet()) copia.setMaximumSize(original.getMaximumSize());
+        return copia;
     }
 
     private void estilizarAbaFiltro(JButton botao, boolean ativo, Color corAzulPrimario) {
         botao.setFont(new Font("SansSerif", Font.BOLD, 11));
         botao.setFocusPainted(false);
-        botao.setContentAreaFilled(false);
         botao.setOpaque(true);
         botao.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
         if (ativo) {
             botao.setBackground(corAzulPrimario);
             botao.setForeground(Color.WHITE);
+            botao.setContentAreaFilled(true);
             botao.setBorderPainted(false);
             botao.setBorder(BorderFactory.createEmptyBorder(7, 13, 7, 13));
         } else {
             botao.setBackground(Color.WHITE);
             botao.setForeground(new Color(51, 65, 85));
+            botao.setContentAreaFilled(false);
             botao.setBorderPainted(true);
             botao.setBorder(BorderFactory.createCompoundBorder(
                     BorderFactory.createLineBorder(new Color(203, 213, 225)),
